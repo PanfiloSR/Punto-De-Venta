@@ -7,7 +7,7 @@ class ApiService {
     if (kIsWeb) {
       return 'http://localhost:3000'; // Chrome
     } else {
-      return 'http://10.0.100.192:3000'; // Para teléfono
+      return 'http://10.0.97.178:3000'; // Para teléfono
     }
   }
 
