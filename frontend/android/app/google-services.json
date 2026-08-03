@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "628263079151",
-    "project_id": "examen-p2-27018",
-    "storage_bucket": "examen-p2-27018.firebasestorage.app"
+    "project_number": "286751844137",
+    "project_id": "puntodeventa-7da6e",
+    "storage_bucket": "puntodeventa-7da6e.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:628263079151:android:c408900b2c474623f3df1a",
+        "mobilesdk_app_id": "1:286751844137:android:bb9fede9ee5d4555b27938",
         "android_client_info": {
           "package_name": "com.enrique.examen.inventario_app"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAvnHLAScmhEOBJDmpKFbZHtxPrUfiWneE"
+          "current_key": "AIzaSyD2JbirFnnqS9tcHslxScbqfGaT-9O5aMo"
         }
       ],
       "services": {
