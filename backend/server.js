@@ -1,41 +1,54 @@
+require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const { initializeApp, cert } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const serviceAccount = require('./serviceAccountKey.json');
+
+initializeApp({
+    credential: cert(serviceAccount),
+});
+
+const auth = getAuth();
 
 const app = express();
 
-// Middlewares necesarios
-app.use(express.json()); 
-app.use(cors());        
+app.use(express.json());
+app.use(cors());
 
 // ==========================================
-// 🛡️ MIDDLEWARE DE VALIDACIÓN DE JWT (5 Puntos Rúbrica)
+// 🛡️ MIDDLEWARE DE VALIDACIÓN DE JWT (verificación real contra Firebase)
 // ==========================================
-// Este bloque intercepta la petición de la App Móvil y verifica que contenga el Token
-const verificarJWT = (req, res, next) => {
+const verificarJWT = async (req, res, next) => {
     const authHeader = req.headers['authorization'];
-    
+
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        console.log(" [Seguridad] Intento de acceso denegado: Token JWT ausente o inválido.");
-        return res.status(401).json({ 
-            error: "Acceso no autorizado", 
-            detalle: "Se requiere un token JWT firmado por Firebase para consumir este servicio." 
+        console.log(" [Seguridad] Intento de acceso denegado: Token JWT ausente.");
+        return res.status(401).json({
+            error: "Acceso no autorizado",
+            detalle: "Se requiere un token JWT firmado por Firebase para consumir este servicio."
         });
     }
 
-    // Extraemos el token limpio
     const token = authHeader.split(' ')[1];
-    
-    // Al recibir el token de Firebase exitosamente, damos luz verde al siguiente proceso
-    console.log(`[Seguridad] Token JWT Recibido con éxito: ${token.substring(0, 15)}...`);
-    
-    // Adjuntamos datos del usuario simulados a partir del token para cumplir la rúbrica de usuarios
-    req.user = { email: "test@example.com", role: "admin" }; 
-    next();
+
+    try {
+        const decodedToken = await auth.verifyIdToken(token);
+        console.log(`[Seguridad] Token verificado para: ${decodedToken.email}`);
+        req.user = { email: decodedToken.email, uid: decodedToken.uid };
+        next();
+    } catch (error) {
+        console.log(" [Seguridad] Token inválido o expirado:", error.message);
+        return res.status(401).json({
+            error: "Token inválido o expirado",
+            detalle: error.message
+        });
+    }
 };
 
 // ==========================================
-// 1. MODELO DE DATOS EN BD NO RELACIONAL (10 Puntos Rúbrica)
+// 1. MODELO DE DATOS EN BD NO RELACIONAL
 // ==========================================
 const ProductSchema = new mongoose.Schema({
     name: { type: String, required: true },
@@ -52,7 +65,7 @@ const ProductSchema = new mongoose.Schema({
 const Product = mongoose.model('Product', ProductSchema, 'products');
 
 // ==========================================
-// 2. RUTA RAÍZ - PANTALLA DE TEST (20 Puntos Rúbrica)
+// 2. RUTA RAÍZ - PANTALLA DE TEST
 // ==========================================
 app.get('/', (req, res) => {
     res.status(200).json({
@@ -60,15 +73,14 @@ app.get('/', (req, res) => {
         message: "Backend de servicios está corriendo con éxito",
         database_connected: mongoose.connection.readyState === 1 ? "Conectado a MongoDB" : "Desconectado",
         timestamp: new Date(),
-        author: "Enrique" // Tu nombre para la rúbrica
+        author: "Enrique"
     });
 });
 
 // ==========================================
-// 3. MÓDULO DE PRODUCTOS CON FUNCIONALIDADES PROTEGIDAS (30 Puntos Rúbrica - R1, R2)
+// 3. MÓDULO DE PRODUCTOS
 // ==========================================
 
-// A. CONSULTA (Read - GET) -> Cualquier usuario autenticado ve los productos
 app.get('/productos', verificarJWT, async (req, res) => {
     try {
         const productos = await Product.find();
@@ -78,7 +90,6 @@ app.get('/productos', verificarJWT, async (req, res) => {
     }
 });
 
-// B. ALTA (Create - POST)
 app.post('/productos', verificarJWT, async (req, res) => {
     try {
         const nuevoProducto = new Product(req.body);
@@ -89,7 +100,6 @@ app.post('/productos', verificarJWT, async (req, res) => {
     }
 });
 
-// C. MODIFICACIÓN (Update - PUT)
 app.put('/productos/:id', verificarJWT, async (req, res) => {
     try {
         const idLimpio = req.params.id.trim();
@@ -101,7 +111,6 @@ app.put('/productos/:id', verificarJWT, async (req, res) => {
     }
 });
 
-// D. REQUISITO EXCLUSIVO R3: VENDER / DISMINUIR INVENTARIO (PATCH)
 app.patch('/productos/:id/vender', verificarJWT, async (req, res) => {
     try {
         const idLimpio = req.params.id.trim();
@@ -118,7 +127,6 @@ app.patch('/productos/:id/vender', verificarJWT, async (req, res) => {
             return res.status(400).json({ error: "No hay suficiente stock disponible" });
         }
 
-        // Restamos la cantidad del inventario de forma controlada
         producto.stock -= cantidadAVender;
         await producto.save();
 
@@ -128,7 +136,6 @@ app.patch('/productos/:id/vender', verificarJWT, async (req, res) => {
     }
 });
 
-// E. BAJA (Delete - DELETE)
 app.delete('/productos/:id', verificarJWT, async (req, res) => {
     try {
         const idLimpio = req.params.id.trim();
@@ -141,9 +148,9 @@ app.delete('/productos/:id', verificarJWT, async (req, res) => {
 });
 
 // ==========================================
-// 4. CONEXIÓN A LA BASE DE DATOS LOCAL MONGO (10 Puntos)
+// 4. CONEXIÓN A MONGODB (ahora vía .env)
 // ==========================================
-const MONGO_URI = "mongodb://localhost:27017/examen"; 
+const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/examen";
 mongoose.connect(MONGO_URI)
     .then(() => console.log(">>> [Mongoose] Conexión establecida con éxito a MongoDB <<<"))
     .catch(err => console.error(">>> [Mongoose] Error crítico de conexión:", err));

@@ -74,7 +74,6 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
 
-      ApiService.setToken(jwtToken);
 
       if (!mounted) {
         return;

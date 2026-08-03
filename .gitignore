@@ -1,0 +1,41 @@
+# ==========================================
+# 🛑 ARCHIVOS DE CONFIGURACIÓN Y SECRETOS
+# ==========================================
+backend/serviceAccountKey.json
+.env
+*.log
+repomix-output.xml
+
+# ==========================================
+# 🟢 BACKEND (Node.js)
+# ==========================================
+backend/node_modules/
+backend/package-lock.json
+
+# ==========================================
+# 💙 FRONTEND (Flutter / Dart)
+# ==========================================
+# Al usar **/ ignoramos la carpeta sin importar en qué subnivel esté
+**/build/
+**/.dart_tool/
+**/.pub-cache/
+**/.pub/
+**/.flutter-plugins-dependencies
+**/coverage/
+
+# Android / iOS temporal files
+**/android/.gradle/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/ios/Pods/
+**/ios/.symlinks/
+
+# ==========================================
+# 💻 IDEs y Editores (VS Code / Android Studio)
+# ==========================================
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Storegit rm -r --cached .

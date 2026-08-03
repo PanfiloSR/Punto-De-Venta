@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'services/api_service.dart';
 import 'login_screen.dart';
+import 'productos_screen.dart';
+import 'services/sync_service.dart';
 
 void main() async {
   // 1. Asegura que los canales de comunicación nativos estén listos
@@ -10,7 +13,10 @@ void main() async {
   // 2. Inicializa Firebase de forma asíncrona leyendo tu google-services.json
   await Firebase.initializeApp();
 
-  // 3. Ya con Firebase encendido, arranca la interfaz
+  // 3. Inicializa la sincronización en segundo plano (Offline-First)
+  await SyncService().init();
+
+  // 4. Ya con Firebase y el sync encendidos, arranca la interfaz
   runApp(const MyApp());
 }
 
@@ -19,7 +25,24 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(home: LoginScreen());
+    return MaterialApp(
+      home: StreamBuilder<User?>(
+        // authStateChanges() lee la sesión persistida localmente por Firebase,
+        // no requiere red si el usuario ya inició sesión antes.
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (snapshot.hasData) {
+            return const ProductosScreen();
+          }
+          return const LoginScreen();
+        },
+      ),
+    );
   }
 }
 
