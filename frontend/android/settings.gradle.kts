@@ -20,9 +20,9 @@ pluginManagement {
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     // Subimos a la versión 8.6.0 que requiere tu versión de Flutter
-    id("com.android.application") version "8.6.0" apply false
+    id("com.android.application") version "8.11.1" apply false
     // Kotlin 2.0.20 para mantener compatibilidad fluida
-    id("org.jetbrains.kotlin.android") version "2.0.20" apply false
+    id("org.jetbrains.kotlin.android") version "2.2.20" apply false
 }
 
 include(":app")

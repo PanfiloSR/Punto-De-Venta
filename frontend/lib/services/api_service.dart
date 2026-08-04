@@ -36,6 +36,18 @@ class ApiService {
     };
   }
 
+  // Helper centralizado para loguear el motivo REAL de un fallo de Dio.
+  // Imprime status code + body que regresó el backend (no solo el mensaje genérico de Dio).
+  void _logDioError(String contexto, Object e) {
+    if (e is DioException) {
+      debugPrint("❌ [$contexto] status: ${e.response?.statusCode}");
+      debugPrint("❌ [$contexto] body backend: ${e.response?.data}");
+      debugPrint("❌ [$contexto] tipo: ${e.type}");
+    } else {
+      debugPrint("❌ [$contexto] error inesperado: $e");
+    }
+  }
+
   // ============================================================
   // MÓDULO DE PRODUCTOS (CRUD + VENTA) con soporte Offline-First
   // ============================================================
@@ -55,7 +67,7 @@ class ApiService {
         return productos;
       }
     } catch (e) {
-      debugPrint("❌ Sin conexión o error al obtener productos remotos: $e");
+      _logDioError('obtenerProductos', e);
     }
 
     debugPrint("📦 Cargando productos desde LocalDb (modo offline)...");
@@ -72,8 +84,11 @@ class ApiService {
       );
       return response.statusCode == 201;
     } catch (e) {
-      debugPrint("❌ Sin conexión, encolando creación de producto: $e");
-      await _localDb.enqueue('product', 'create', datosProducto.toString());
+      _logDioError('crearProducto', e);
+      // Solo se encola offline si es un problema de conexión, no si el backend rechazó los datos (4xx).
+      if (e is DioException && e.response == null) {
+        await _localDb.enqueue('product', 'create', datosProducto.toString());
+      }
       return false;
     }
   }
@@ -91,8 +106,10 @@ class ApiService {
       );
       return response.statusCode == 200;
     } catch (e) {
-      debugPrint("❌ Sin conexión, encolando actualización de producto: $e");
-      await _localDb.enqueue('product', 'update', {'_id': id, ...datosProducto}.toString());
+      _logDioError('actualizarProducto', e);
+      if (e is DioException && e.response == null) {
+        await _localDb.enqueue('product', 'update', {'_id': id, ...datosProducto}.toString());
+      }
       return false;
     }
   }
@@ -107,7 +124,7 @@ class ApiService {
       );
       return response.statusCode == 200;
     } catch (e) {
-      debugPrint("❌ Error al vender producto: $e");
+      _logDioError('venderProducto', e);
       return false;
     }
   }
@@ -121,29 +138,76 @@ class ApiService {
       );
       return response.statusCode == 200;
     } catch (e) {
-      debugPrint("❌ Error al eliminar producto: $e");
+      _logDioError('eliminarProducto', e);
       return false;
     }
   }
 
   // ============================================================
-  // MÓDULO DE PROVEEDORES
+  // MÓDULO DE PROVEEDORES (CRUD COMPLETO)
   // ============================================================
 
   Future<List<dynamic>> obtenerProveedores() async {
     try {
       final headers = await _getHeaders();
       final response = await _dio.get(
-        '$_baseUrl/proveedores',
+        '$_baseUrl/providers',
         options: Options(headers: headers),
       );
       if (response.statusCode == 200) {
         return response.data;
       }
     } catch (e) {
-      debugPrint("❌ Error al obtener proveedores: $e");
+      _logDioError('obtenerProveedores', e);
     }
     return [];
+  }
+
+  Future<bool> crearProveedor(Map<String, dynamic> datosProveedor) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.post(
+        '$_baseUrl/providers',
+        data: datosProveedor,
+        options: Options(headers: headers),
+      );
+      return response.statusCode == 201 || response.statusCode == 200;
+    } catch (e) {
+      _logDioError('crearProveedor', e);
+      return false;
+    }
+  }
+
+  Future<bool> actualizarProveedor(
+    String id,
+    Map<String, dynamic> datosProveedor,
+  ) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.put(
+        '$_baseUrl/providers/$id',
+        data: datosProveedor,
+        options: Options(headers: headers),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      _logDioError('actualizarProveedor', e);
+      return false;
+    }
+  }
+
+  Future<bool> eliminarProveedor(String id) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.delete(
+        '$_baseUrl/providers/$id',
+        options: Options(headers: headers),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      _logDioError('eliminarProveedor', e);
+      return false;
+    }
   }
 
   // ============================================================
@@ -161,7 +225,7 @@ class ApiService {
         return response.data;
       }
     } catch (e) {
-      debugPrint("❌ Error al obtener usuarios: $e");
+      _logDioError('obtenerUsuarios', e);
     }
     return [];
   }
@@ -176,7 +240,7 @@ class ApiService {
       );
       return response.statusCode == 200;
     } catch (e) {
-      debugPrint("❌ Error al actualizar usuario: $e");
+      _logDioError('actualizarUsuario', e);
       return false;
     }
   }
@@ -187,7 +251,7 @@ class ApiService {
       final response = await _dio.get('$_baseUrl/');
       return response.data;
     } catch (e) {
-      debugPrint("❌ Error probando servidor Node.js: $e");
+      _logDioError('verificarTest', e);
       return null;
     }
   }

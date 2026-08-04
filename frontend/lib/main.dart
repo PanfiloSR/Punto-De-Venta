@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'services/api_service.dart';
-import '../screens/login_screen.dart';
-import '../screens/productos_screen.dart';
-import 'services/sync_service.dart';
 
-void main() async {
-  // 1. Asegura que los canales de comunicación nativos estén listos
-  WidgetsFlutterBinding.ensureInitialized();
+// Importación del servicio de agitación (Acelerómetro)
+import 'services/shake_service.dart';
 
-  // 2. Inicializa Firebase de forma asíncrona leyendo tu google-services.json
-  await Firebase.initializeApp();
+// Importación de pantallas desde la carpeta screens
+import 'screens/login_screen.dart';
+import 'screens/productos_screen.dart';
+import 'screens/ventas_screen.dart';
+import 'screens/proveedores_screen.dart';
+import 'screens/usuarios_screen.dart';
+import 'screens/apartados_screen.dart';
+import 'screens/historial_ventas_screen.dart';
+import 'screens/edicion_rapida_screen.dart';
+import 'screens/alertas_screen.dart'; // 👈 PANTALLA DE ALERTAS AGREGADA
 
-  // 3. Inicializa la sincronización en segundo plano (Offline-First)
-  await SyncService().init();
-
-  // 4. Ya con Firebase y el sync encendidos, arranca la interfaz
+void main() {
   runApp(const MyApp());
 }
 
@@ -26,74 +24,164 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      home: StreamBuilder<User?>(
-        // authStateChanges() lee la sesión persistida localmente por Firebase,
-        // no requiere red si el usuario ya inició sesión antes.
-        stream: FirebaseAuth.instance.authStateChanges(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (snapshot.hasData) {
-            return const ProductosScreen();
-          }
-          return const LoginScreen();
-        },
-      ),
+      debugShowCheckedModeBanner: false,
+      title: 'POS Punto de Venta',
+      theme: ThemeData(useMaterial3: true),
+      home: const MainMenuScreen(),
     );
   }
 }
 
-class TestScreen extends StatefulWidget {
-  const TestScreen({super.key});
+class MainMenuScreen extends StatefulWidget {
+  const MainMenuScreen({super.key});
 
   @override
-  State<TestScreen> createState() => _TestScreenState();
+  State<MainMenuScreen> createState() => _MainMenuScreenState();
 }
 
-class _TestScreenState extends State<TestScreen> {
-  final ApiService _apiService = ApiService();
-  String _backendMessage = "Presiona el botón para probar la conexión";
-
-  void _probarConexion() async {
-    setState(() => _backendMessage = "Conectando...");
-    final data = await _apiService.verificarTest();
-    setState(() {
-      if (data != null) {
-        _backendMessage =
-            "Respuesta de Node.js\n\nStatus: ${data['status']}\nMessage: ${data['message']}\nAuthor: ${data['author']}";
-      } else {
-        _backendMessage =
-            "Error: No se pudo conectar al Backend. ¿Está encendido Node.js?";
+class _MainMenuScreenState extends State<MainMenuScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ShakeService.startListening(context);
       }
     });
   }
 
   @override
+  void dispose() {
+    ShakeService.stopListening();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Examen Parcial 2')),
-      body: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                _backendMessage,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 16),
-              ),
-              const SizedBox(height: 30),
-              ElevatedButton(
-                onPressed: _probarConexion,
-                child: const Text('Verificar Backend'),
-              ),
-            ],
+      appBar: AppBar(
+        title: const Text('Panel Principal'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Cerrar Sesión',
+            onPressed: () {
+              ShakeService.stopListening();
+
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (context) => const LoginScreen()),
+                (route) => false,
+              );
+            },
           ),
-        ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16.0),
+        children: [
+          ElevatedButton.icon(
+            icon: const Icon(Icons.point_of_sale),
+            label: const Text('Iniciar Venta (O Agita el teléfono)'),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const VentasScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
+          // ⚠️ NUEVO BOTÓN DE ALERTAS ⚠️
+          ElevatedButton.icon(
+            icon: const Icon(Icons.notifications_active, color: Colors.orange),
+            label: const Text('Alertas (Stock Bajo / Caducidad)'),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const AlertasScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
+          ElevatedButton.icon(
+            icon: const Icon(Icons.history),
+            label: const Text('Historial de Ventas'),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const HistorialVentasScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
+          ElevatedButton.icon(
+            icon: const Icon(Icons.inventory),
+            label: const Text('Inventario / Productos'),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ProductosScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
+          ElevatedButton.icon(
+            icon: const Icon(Icons.qr_code_scanner),
+            label: const Text('Edición Rápida por Escáner'),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const EdicionRapidaScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
+          ElevatedButton.icon(
+            icon: const Icon(Icons.local_shipping),
+            label: const Text('Proveedores'),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ProveedoresScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
+          ElevatedButton.icon(
+            icon: const Icon(Icons.bookmark_added),
+            label: const Text('Apartados y Fiados'),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ApartadosScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
+          ElevatedButton.icon(
+            icon: const Icon(Icons.people),
+            label: const Text('Usuarios'),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const UsuariosScreen()),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
