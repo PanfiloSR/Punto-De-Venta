@@ -24,34 +24,54 @@ class LocalDb {
 
     return openDatabase(
       path,
-      version: 1,
+      version: 2, // ⬅️ subimos versión por el cambio de stock a REAL
       onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE products (
-            remote_id TEXT,
-            name TEXT NOT NULL,
-            brand TEXT,
-            description TEXT,
-            sale_price REAL DEFAULT 0,
-            purchase_price REAL DEFAULT 0,
-            stock INTEGER DEFAULT 0,
-            image_url TEXT,
-            synced INTEGER DEFAULT 1,
-            PRIMARY KEY (remote_id)
-          )
-        ''');
-
-        await db.execute('''
-          CREATE TABLE sync_queue (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            entity TEXT NOT NULL,
-            action TEXT NOT NULL,
-            payload TEXT NOT NULL,
-            created_at TEXT NOT NULL
-          )
-        ''');
+        await _crearTablas(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          // SQLite no soporta ALTER COLUMN, así que recreamos la tabla
+          // conservando los datos existentes.
+          await db.execute('ALTER TABLE products RENAME TO products_old');
+          await _crearTablas(db, soloProducts: true);
+          await db.execute('''
+            INSERT INTO products (remote_id, name, brand, description, sale_price, purchase_price, stock, image_url, synced)
+            SELECT remote_id, name, brand, description, sale_price, purchase_price, stock, image_url, synced
+            FROM products_old
+          ''');
+          await db.execute('DROP TABLE products_old');
+        }
       },
     );
+  }
+
+  Future<void> _crearTablas(Database db, {bool soloProducts = false}) async {
+    await db.execute('''
+      CREATE TABLE products (
+        remote_id TEXT,
+        name TEXT NOT NULL,
+        brand TEXT,
+        description TEXT,
+        sale_price REAL DEFAULT 0,
+        purchase_price REAL DEFAULT 0,
+        stock REAL DEFAULT 0,
+        image_url TEXT,
+        synced INTEGER DEFAULT 1,
+        PRIMARY KEY (remote_id)
+      )
+    ''');
+
+    if (!soloProducts) {
+      await db.execute('''
+        CREATE TABLE sync_queue (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          entity TEXT NOT NULL,
+          action TEXT NOT NULL,
+          payload TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      ''');
+    }
   }
 
   // --- Productos: lectura/escritura local ---

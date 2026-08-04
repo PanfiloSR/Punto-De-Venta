@@ -11,7 +11,7 @@ class ApiService {
     if (kIsWeb) {
       return 'http://localhost:3000';
     } else {
-      return 'http://10.0.96.208:3000'; // <- Actualiza esta IP si cambió
+      return 'http://192.168.0.21:3000'; // <- Actualiza esta IP si cambió
     }
   }
 
@@ -23,9 +23,8 @@ class ApiService {
   );
 
   Future<Map<String, String>> _getHeaders() async {
-    // ForceRefresh en false usa el token en caché si aún no ha caducado
     final token = await FirebaseAuth.instance.currentUser?.getIdToken(false);
-    
+
     if (token == null) {
       debugPrint("⚠️ [ApiService] Alerta: No se encontró token JWT en el usuario de Firebase.");
     }
@@ -37,9 +36,10 @@ class ApiService {
     };
   }
 
-  // --- MÓDULO DE PRODUCTOS (CRUD + VENTA) con soporte Offline-First ---
+  // ============================================================
+  // MÓDULO DE PRODUCTOS (CRUD + VENTA) con soporte Offline-First
+  // ============================================================
 
-  // 1. CONSULTA (Read): intenta remoto, si falla usa cache local
   Future<List<dynamic>> obtenerProductos() async {
     try {
       final headers = await _getHeaders();
@@ -58,18 +58,16 @@ class ApiService {
       debugPrint("❌ Sin conexión o error al obtener productos remotos: $e");
     }
 
-    // Fallback: catálogo local guardado en la última sincronización
     debugPrint("📦 Cargando productos desde LocalDb (modo offline)...");
     return await _localDb.getLocalProducts();
   }
 
-  // 2. ALTA (Create)
   Future<bool> crearProducto(Map<String, dynamic> datosProducto) async {
     try {
       final headers = await _getHeaders();
       final response = await _dio.post(
         '$_baseUrl/productos',
-        data: datosProducto, // Dio maneja la conversión a JSON internamente
+        data: datosProducto,
         options: Options(headers: headers),
       );
       return response.statusCode == 201;
@@ -80,7 +78,6 @@ class ApiService {
     }
   }
 
-  // 3. MODIFICACIÓN (Update)
   Future<bool> actualizarProducto(
     String id,
     Map<String, dynamic> datosProducto,
@@ -89,7 +86,7 @@ class ApiService {
       final headers = await _getHeaders();
       final response = await _dio.put(
         '$_baseUrl/productos/$id',
-        data: datosProducto, // Dio maneja la conversión a JSON internamente
+        data: datosProducto,
         options: Options(headers: headers),
       );
       return response.statusCode == 200;
@@ -100,8 +97,7 @@ class ApiService {
     }
   }
 
-  // 4. VENDER (Disminuir inventario)
-  Future<bool> venderProducto(String id, int cantidad) async {
+  Future<bool> venderProducto(String id, num cantidad) async {
     try {
       final headers = await _getHeaders();
       final response = await _dio.patch(
@@ -116,7 +112,6 @@ class ApiService {
     }
   }
 
-  // 5. BAJA (Delete)
   Future<bool> eliminarProducto(String id) async {
     try {
       final headers = await _getHeaders();
@@ -127,6 +122,61 @@ class ApiService {
       return response.statusCode == 200;
     } catch (e) {
       debugPrint("❌ Error al eliminar producto: $e");
+      return false;
+    }
+  }
+
+  // ============================================================
+  // MÓDULO DE PROVEEDORES
+  // ============================================================
+
+  Future<List<dynamic>> obtenerProveedores() async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.get(
+        '$_baseUrl/proveedores',
+        options: Options(headers: headers),
+      );
+      if (response.statusCode == 200) {
+        return response.data;
+      }
+    } catch (e) {
+      debugPrint("❌ Error al obtener proveedores: $e");
+    }
+    return [];
+  }
+
+  // ============================================================
+  // MÓDULO DE USUARIOS
+  // ============================================================
+
+  Future<List<dynamic>> obtenerUsuarios() async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.get(
+        '$_baseUrl/usuarios',
+        options: Options(headers: headers),
+      );
+      if (response.statusCode == 200) {
+        return response.data;
+      }
+    } catch (e) {
+      debugPrint("❌ Error al obtener usuarios: $e");
+    }
+    return [];
+  }
+
+  Future<bool> actualizarUsuario(String id, Map<String, dynamic> datosUsuario) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.put(
+        '$_baseUrl/usuarios/$id',
+        data: datosUsuario,
+        options: Options(headers: headers),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint("❌ Error al actualizar usuario: $e");
       return false;
     }
   }

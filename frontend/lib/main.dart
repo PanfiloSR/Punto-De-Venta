@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'services/api_service.dart';
-import 'login_screen.dart';
-import 'productos_screen.dart';
+import '../screens/login_screen.dart';
+import '../screens/productos_screen.dart';
 import 'services/sync_service.dart';
 
 void main() async {

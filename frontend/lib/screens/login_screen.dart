@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import 'services/api_service.dart';
+import '../services/api_service.dart';
 import 'productos_screen.dart';
 
 class LoginScreen extends StatefulWidget {
