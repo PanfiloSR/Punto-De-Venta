@@ -1,5 +1,7 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
+
 import '../services/mock_db_service.dart';
 import '../services/scanner_screen.dart';
 
@@ -7,10 +9,19 @@ class ProductosScreen extends StatefulWidget {
   const ProductosScreen({super.key});
 
   @override
-  State<ProductosScreen> createState() => _ProductosScreenState();
+  State<ProductosScreen> createState() {
+    return _ProductosScreenState();
+  }
 }
 
 class _ProductosScreenState extends State<ProductosScreen> {
+  static const Color headingColor = Color(0xFF002254);
+  static const Color buttonColor = Color(0xFF00C0FF);
+  static const Color containerColor = Color(0xFFE9F1FA);
+  static const Color subtitleColor = Color(0xFF718197);
+  static const Color iconColor = Color(0xFFA5A5A5);
+  static const Color backgroundColor = Colors.white;
+
   List<dynamic> _productos = [];
   List<dynamic> _proveedores = [];
   bool _isLoading = true;
@@ -23,303 +34,765 @@ class _ProductosScreenState extends State<ProductosScreen> {
   }
 
   void _cargarProductos() {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+    });
+
     try {
       final datos = MockDbService.obtenerProductos();
-      setState(() => _productos = List.from(datos));
+
+      setState(() {
+        _productos = List.from(datos);
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error al cargar inventario: $e")),
+          SnackBar(
+            content: Text(
+              'Error al cargar inventario: $e',
+            ),
+          ),
         );
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
   void _cargarProveedores() {
     final datos = MockDbService.obtenerProveedores();
-    if (mounted) setState(() => _proveedores = List.from(datos));
+
+    if (mounted) {
+      setState(() {
+        _proveedores = List.from(datos);
+      });
+    }
   }
 
   String? _extraerProviderId(dynamic producto) {
-    final p = producto?['provider_id'];
-    if (p == null) return null;
-    if (p is Map) return p['_id']?.toString();
-    return p.toString();
+    final dynamic provider = producto?['provider_id'];
+
+    if (provider == null) {
+      return null;
+    }
+
+    if (provider is Map) {
+      return provider['_id']?.toString();
+    }
+
+    return provider.toString();
   }
 
   String _generarCodigoInterno13() {
-    final timestamp = DateTime.now().millisecondsSinceEpoch.toString(); 
-    final randomDigits = (Random().nextInt(900) + 100).toString();
-    final base13 = "20${timestamp.substring(timestamp.length - 8)}$randomDigits";
+    final String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+
+    final String randomDigits = (Random().nextInt(900) + 100).toString();
+
+    final String base13 =
+        '20${timestamp.substring(timestamp.length - 8)}$randomDigits';
+
     return base13.substring(0, 13);
   }
 
-  void _mostrarFormulario({Map<String, dynamic>? producto}) {
+  void _mostrarFormulario({
+    Map<String, dynamic>? producto,
+  }) {
     final bool esEditar = producto != null;
 
-    final nameController = TextEditingController(text: esEditar ? producto['name'] : '');
-    final brandController = TextEditingController(text: esEditar ? (producto['brand'] ?? '') : '');
-    final descriptionController = TextEditingController(text: esEditar ? (producto['description'] ?? '') : '');
-    final purchasePriceController = TextEditingController(text: esEditar ? producto['purchase_price'].toString() : '');
-    final salePriceController = TextEditingController(text: esEditar ? producto['sale_price'].toString() : '');
-    final stockController = TextEditingController(text: esEditar ? producto['stock'].toString() : '');
-    final minStockController = TextEditingController(text: esEditar ? (producto['min_stock']?.toString() ?? '5') : '5');
-    final unitController = TextEditingController(text: esEditar ? (producto['unit'] ?? 'pza') : 'pza');
-    final barCodeController = TextEditingController(text: esEditar ? (producto['bar_code'] ?? '') : '');
+    final TextEditingController nameController = TextEditingController(
+      text: esEditar ? producto['name']?.toString() ?? '' : '',
+    );
 
-    bool isWasteSusceptible = esEditar ? (producto['is_waste_susceptible'] ?? false) : false;
-    bool isFractional = esEditar ? (producto['is_fractional'] ?? false) : false;
-    String? proveedorSeleccionado = esEditar ? _extraerProviderId(producto) : null;
+    final TextEditingController brandController = TextEditingController(
+      text: esEditar ? producto['brand']?.toString() ?? '' : '',
+    );
 
-    void recalcularPrecioVenta(String costoText, bool esMerma, Function setDialogState) {
+    final TextEditingController descriptionController = TextEditingController(
+      text: esEditar ? producto['description']?.toString() ?? '' : '',
+    );
+
+    final TextEditingController purchasePriceController = TextEditingController(
+      text: esEditar ? producto['purchase_price']?.toString() ?? '' : '',
+    );
+
+    final TextEditingController salePriceController = TextEditingController(
+      text: esEditar ? producto['sale_price']?.toString() ?? '' : '',
+    );
+
+    final TextEditingController stockController = TextEditingController(
+      text: esEditar ? producto['stock']?.toString() ?? '' : '',
+    );
+
+    final TextEditingController minStockController = TextEditingController(
+      text: esEditar ? producto['min_stock']?.toString() ?? '5' : '5',
+    );
+
+    final TextEditingController unitController = TextEditingController(
+      text: esEditar ? producto['unit']?.toString() ?? 'pza' : 'pza',
+    );
+
+    final TextEditingController barCodeController = TextEditingController(
+      text: esEditar ? producto['bar_code']?.toString() ?? '' : '',
+    );
+
+    bool isWasteSusceptible =
+        esEditar ? producto['is_waste_susceptible'] ?? false : false;
+
+    bool isFractional = esEditar ? producto['is_fractional'] ?? false : false;
+
+    String? proveedorSeleccionado =
+        esEditar ? _extraerProviderId(producto) : null;
+
+    void recalcularPrecioVenta(
+      String costoText,
+      bool esMerma,
+      StateSetter setDialogState,
+    ) {
       final double costo = double.tryParse(costoText) ?? 0.0;
+
       if (costo > 0) {
         final double porcentaje = esMerma ? 1.20 : 1.15;
         final double precioSugerido = costo * porcentaje;
+
         setDialogState(() {
           salePriceController.text = precioSugerido.toStringAsFixed(2);
         });
       }
     }
 
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(esEditar ? "Editar Producto" : "Agregar Nuevo Producto"),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('¿Susceptible a Merma/Caducidad?', style: TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: const Text('Aplica un margen del 20% sugerido'),
-                  value: isWasteSusceptible,
-                  onChanged: (val) {
-                    setDialogState(() => isWasteSusceptible = val ?? false);
-                    recalcularPrecioVenta(purchasePriceController.text, isWasteSusceptible, setDialogState);
-                  },
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('¿Venta fraccionada/a granel?'),
-                  subtitle: const Text('Permite decimales en venta (Kg/Lt)'),
-                  value: isFractional,
-                  onChanged: (val) => setDialogState(() => isFractional = val ?? false),
-                ),
-                const Divider(),
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (
+            BuildContext context,
+            StateSetter setDialogState,
+          ) {
+            return AlertDialog(
+              backgroundColor: backgroundColor,
+              surfaceTintColor: backgroundColor,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 20,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(26),
+              ),
+              titlePadding: const EdgeInsets.fromLTRB(
+                22,
+                22,
+                22,
+                8,
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(
+                22,
+                8,
+                22,
+                8,
+              ),
+              actionsPadding: const EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                16,
+              ),
+              title: Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: containerColor,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      esEditar
+                          ? Icons.edit_outlined
+                          : Icons.inventory_2_outlined,
+                      color: buttonColor,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      esEditar ? 'Editar producto' : 'Agregar nuevo producto',
+                      style: const TextStyle(
+                        color: headingColor,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 440,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildOptionCard(
+                        title: '¿Susceptible a merma o caducidad?',
+                        subtitle: 'Aplica un margen sugerido del 20%.',
+                        icon: Icons.warning_amber_rounded,
+                        value: isWasteSusceptible,
+                        onChanged: (bool? value) {
+                          setDialogState(() {
+                            isWasteSusceptible = value ?? false;
+                          });
 
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(labelText: 'Nombre Comercial (name)*'),
-                ),
-                TextField(
-                  controller: brandController,
-                  decoration: const InputDecoration(labelText: 'Marca (brand) - opcional'),
-                ),
-                TextField(
-                  controller: descriptionController,
-                  decoration: const InputDecoration(labelText: 'Descripción'),
-                ),
-                const SizedBox(height: 10),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: purchasePriceController,
-                        decoration: const InputDecoration(labelText: 'Precio Compra (\$)*'),
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (val) {
-                          recalcularPrecioVenta(val, isWasteSusceptible, setDialogState);
+                          recalcularPrecioVenta(
+                            purchasePriceController.text,
+                            isWasteSusceptible,
+                            setDialogState,
+                          );
                         },
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: salePriceController,
-                        decoration: InputDecoration(
-                          labelText: 'Precio Venta (\$)*',
-                          helperText: isWasteSusceptible ? '+20% sugerido' : '+15% sugerido',
-                        ),
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: stockController,
-                        decoration: const InputDecoration(labelText: 'Stock Inicial*'),
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: minStockController,
-                        decoration: const InputDecoration(labelText: 'Stock Mínimo'),
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      ),
-                    ),
-                  ],
-                ),
-                TextField(
-                  controller: unitController,
-                  decoration: const InputDecoration(labelText: 'Unidad de Medida (pza, kg, lt, gr)'),
-                ),
-                const SizedBox(height: 10),
-
-                DropdownButtonFormField<String>(
-                  initialValue: proveedorSeleccionado,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Proveedor'),
-                  hint: const Text('Sin proveedor (compra directa)'),
-                  items: [
-                    const DropdownMenuItem<String>(
-                      value: null,
-                      child: Text('Sin proveedor (compra directa)'),
-                    ),
-                    ..._proveedores.map(
-                      (prov) => DropdownMenuItem<String>(
-                        value: prov['_id'].toString(),
-                        child: Text(prov['name'] ?? prov['nombre'] ?? 'Sin nombre'),
-                      ),
-                    ),
-                  ],
-                  onChanged: (valor) {
-                    setDialogState(() => proveedorSeleccionado = valor);
-                  },
-                ),
-                const Divider(),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: barCodeController,
-                        decoration: const InputDecoration(
-                          labelText: 'Código de Barras (13 dígitos)',
-                          hintText: 'Escanea o genera uno',
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.qr_code_scanner, color: Colors.blue),
-                      tooltip: 'Escanear con Cámara',
-                      onPressed: () async {
-                        final String? scannedCode = await Navigator.push<String>(
-                          context,
-                          MaterialPageRoute(builder: (context) => const ScannerScreen()),
-                        );
-                        if (scannedCode != null) {
+                      const SizedBox(height: 10),
+                      _buildOptionCard(
+                        title: '¿Venta fraccionada o a granel?',
+                        subtitle:
+                            'Permite cantidades decimales en kg o litros.',
+                        icon: Icons.scale_outlined,
+                        value: isFractional,
+                        onChanged: (bool? value) {
                           setDialogState(() {
-                            barCodeController.text = scannedCode;
+                            isFractional = value ?? false;
                           });
-                        }
-                      },
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Información general',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      _buildField(
+                        controller: nameController,
+                        label: 'Nombre comercial*',
+                        hint: 'Nombre del producto',
+                        icon: Icons.inventory_2_outlined,
+                      ),
+                      const SizedBox(height: 12),
+                      _buildField(
+                        controller: brandController,
+                        label: 'Marca',
+                        hint: 'Opcional',
+                        icon: Icons.sell_outlined,
+                      ),
+                      const SizedBox(height: 12),
+                      _buildField(
+                        controller: descriptionController,
+                        label: 'Descripción',
+                        hint: 'Descripción del producto',
+                        icon: Icons.description_outlined,
+                        maxLines: 3,
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Precios y existencias',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildField(
+                              controller: purchasePriceController,
+                              label: 'Precio compra*',
+                              hint: '0.00',
+                              prefixText: '\$',
+                              icon: Icons.shopping_cart_outlined,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              onChanged: (String value) {
+                                recalcularPrecioVenta(
+                                  value,
+                                  isWasteSusceptible,
+                                  setDialogState,
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildField(
+                              controller: salePriceController,
+                              label: 'Precio venta*',
+                              hint: '0.00',
+                              prefixText: '\$',
+                              helperText: isWasteSusceptible
+                                  ? '+20% sugerido'
+                                  : '+15% sugerido',
+                              icon: Icons.attach_money_rounded,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildField(
+                              controller: stockController,
+                              label: 'Stock inicial*',
+                              hint: '0',
+                              icon: Icons.numbers_outlined,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildField(
+                              controller: minStockController,
+                              label: 'Stock mínimo',
+                              hint: '5',
+                              icon: Icons.notification_important_outlined,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _buildField(
+                        controller: unitController,
+                        label: 'Unidad de medida',
+                        hint: 'pza, kg, lt, gr',
+                        icon: Icons.straighten_outlined,
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Proveedor',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      DropdownButtonFormField<String>(
+                        initialValue: proveedorSeleccionado,
+                        isExpanded: true,
+                        decoration: _inputDecoration(
+                          label: 'Proveedor',
+                          hint: 'Sin proveedor (compra directa)',
+                          icon: Icons.local_shipping_outlined,
+                        ),
+                        items: [
+                          const DropdownMenuItem<String>(
+                            value: null,
+                            child: Text(
+                              'Sin proveedor (compra directa)',
+                            ),
+                          ),
+                          ..._proveedores.map(
+                            (dynamic prov) {
+                              return DropdownMenuItem<String>(
+                                value: prov['_id'].toString(),
+                                child: Text(
+                                  (prov['name'] ??
+                                          prov['nombre'] ??
+                                          'Sin nombre')
+                                      .toString(),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                        onChanged: (String? value) {
+                          setDialogState(() {
+                            proveedorSeleccionado = value;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Código de barras',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildField(
+                              controller: barCodeController,
+                              label: 'Código de barras',
+                              hint: 'Escanea o genera uno',
+                              icon: Icons.qr_code_2_rounded,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _squareActionButton(
+                            icon: Icons.qr_code_scanner_rounded,
+                            tooltip: 'Escanear con cámara',
+                            color: buttonColor,
+                            onPressed: () async {
+                              final String? scannedCode =
+                                  await Navigator.push<String>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (BuildContext context) {
+                                    return const ScannerScreen();
+                                  },
+                                ),
+                              );
+
+                              if (scannedCode != null) {
+                                setDialogState(() {
+                                  barCodeController.text = scannedCode;
+                                });
+                              }
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          _squareActionButton(
+                            icon: Icons.autorenew_rounded,
+                            tooltip: 'Generar código de 13 dígitos',
+                            color: Colors.green,
+                            onPressed: () {
+                              setDialogState(() {
+                                barCodeController.text =
+                                    _generarCodigoInterno13();
+                              });
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text(
+                    'Cancelar',
+                    style: TextStyle(
+                      color: subtitleColor,
+                      fontWeight: FontWeight.w700,
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.autorenew, color: Colors.green),
-                      tooltip: 'Generar Código (13 dígitos)',
-                      onPressed: () {
-                        setDialogState(() {
-                          barCodeController.text = _generarCodigoInterno13();
-                        });
-                      },
+                  ),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: buttonColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
                     ),
-                  ],
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 13,
+                    ),
+                  ),
+                  onPressed: () {
+                    if (nameController.text.trim().isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'El nombre es obligatorio',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+
+                    String codigoFinal = barCodeController.text.trim();
+
+                    if (codigoFinal.isEmpty) {
+                      codigoFinal = _generarCodigoInterno13();
+                    }
+
+                    final Map<String, dynamic> datosProducto = {
+                      'name': nameController.text.trim(),
+                      'brand': brandController.text.trim(),
+                      'bar_code': codigoFinal,
+                      'description': descriptionController.text.trim(),
+                      'sale_price': double.tryParse(
+                            salePriceController.text,
+                          ) ??
+                          0.0,
+                      'purchase_price': double.tryParse(
+                            purchasePriceController.text,
+                          ) ??
+                          0.0,
+                      'stock': double.tryParse(
+                            stockController.text,
+                          ) ??
+                          0.0,
+                      'min_stock': double.tryParse(
+                            minStockController.text,
+                          ) ??
+                          0.0,
+                      'unit': unitController.text.trim().isEmpty
+                          ? 'pza'
+                          : unitController.text.trim(),
+                      'is_waste_susceptible': isWasteSusceptible,
+                      'is_fractional': isFractional,
+                    };
+
+                    if (proveedorSeleccionado != null &&
+                        proveedorSeleccionado!.isNotEmpty) {
+                      datosProducto['provider_id'] = proveedorSeleccionado;
+                    }
+
+                    if (esEditar) {
+                      final int index = MockDbService.productos.indexWhere(
+                        (dynamic item) {
+                          return item['_id'].toString() ==
+                              producto['_id'].toString();
+                        },
+                      );
+
+                      if (index != -1) {
+                        datosProducto['_id'] = producto['_id'];
+                        datosProducto['createdAt'] = producto['createdAt'];
+                        datosProducto['updatedAt'] =
+                            DateTime.now().toIso8601String();
+
+                        MockDbService.productos[index] = datosProducto;
+                      }
+                    } else {
+                      MockDbService.agregarProducto(
+                        datosProducto,
+                      );
+                    }
+
+                    if (mounted) {
+                      Navigator.pop(dialogContext);
+                      _cargarProductos();
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            esEditar
+                                ? '¡Producto actualizado!'
+                                : '¡Producto guardado exitosamente!',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text(
+                    'Guardar',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildOptionCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required bool value,
+    required ValueChanged<bool?> onChanged,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: containerColor,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: CheckboxListTile(
+        value: value,
+        onChanged: onChanged,
+        activeColor: buttonColor,
+        checkColor: Colors.white,
+        controlAffinity: ListTileControlAffinity.trailing,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 4,
+        ),
+        secondary: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            icon,
+            color: buttonColor,
+            size: 21,
+          ),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: headingColor,
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: const TextStyle(
+            color: subtitleColor,
+            fontSize: 12,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    TextInputType? keyboardType,
+    int maxLines = 1,
+    String? prefixText,
+    String? helperText,
+    ValueChanged<String>? onChanged,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      maxLines: maxLines,
+      cursorColor: buttonColor,
+      onChanged: onChanged,
+      decoration: _inputDecoration(
+        label: label,
+        hint: hint,
+        icon: icon,
+        prefixText: prefixText,
+        helperText: helperText,
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration({
+    required String label,
+    required String hint,
+    required IconData icon,
+    String? prefixText,
+    String? helperText,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixText: prefixText,
+      helperText: helperText,
+      prefixIcon: Icon(
+        icon,
+        color: iconColor,
+      ),
+      filled: true,
+      fillColor: containerColor,
+      labelStyle: const TextStyle(
+        color: subtitleColor,
+      ),
+      hintStyle: const TextStyle(
+        color: iconColor,
+      ),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 15,
+        vertical: 15,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(
+          color: buttonColor,
+          width: 1.6,
+        ),
+      ),
+    );
+  }
+
+  Widget _squareActionButton({
+    required IconData icon,
+    required String tooltip,
+    required Color color,
+    required VoidCallback onPressed,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(15),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(15),
+          child: SizedBox(
+            width: 50,
+            height: 56,
+            child: Icon(
+              icon,
+              color: color,
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cancelar"),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (nameController.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('El nombre es obligatorio')),
-                  );
-                  return;
-                }
-
-                String codigoFinal = barCodeController.text.trim();
-                if (codigoFinal.isEmpty) {
-                  codigoFinal = _generarCodigoInterno13();
-                }
-
-                final Map<String, dynamic> datosProducto = {
-                  "name": nameController.text.trim(),
-                  "brand": brandController.text.trim(),
-                  "bar_code": codigoFinal,
-                  "description": descriptionController.text.trim(),
-                  "sale_price": double.tryParse(salePriceController.text) ?? 0.0,
-                  "purchase_price": double.tryParse(purchasePriceController.text) ?? 0.0,
-                  "stock": double.tryParse(stockController.text) ?? 0.0,
-                  "min_stock": double.tryParse(minStockController.text) ?? 0.0,
-                  "unit": unitController.text.trim().isEmpty ? 'pza' : unitController.text.trim(),
-                  "is_waste_susceptible": isWasteSusceptible,
-                  "is_fractional": isFractional,
-                };
-
-                if (proveedorSeleccionado != null && proveedorSeleccionado!.isNotEmpty) {
-                  datosProducto["provider_id"] = proveedorSeleccionado;
-                }
-
-                if (esEditar) {
-                  // Actualizar en el MockDb
-                  final index = MockDbService.productos.indexWhere((p) => p['_id'].toString() == producto['_id'].toString());
-                  if (index != -1) {
-                    datosProducto['_id'] = producto['_id'];
-                    datosProducto['createdAt'] = producto['createdAt'];
-                    datosProducto['updatedAt'] = DateTime.now().toIso8601String();
-                    MockDbService.productos[index] = datosProducto;
-                  }
-                } else {
-                  // Guardar nuevo en MockDb
-                  MockDbService.agregarProducto(datosProducto);
-                }
-
-                if (mounted) {
-                  Navigator.pop(context);
-                  _cargarProductos();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        esEditar ? '¡Producto actualizado!' : '¡Producto guardado exitosamente!',
-                      ),
-                    ),
-                  );
-                }
-              },
-              child: const Text("Guardar"),
-            ),
-          ],
         ),
       ),
     );
   }
 
   void _eliminarProducto(String id) {
-    MockDbService.productos.removeWhere((p) => p['_id'].toString() == id);
+    MockDbService.productos.removeWhere(
+      (dynamic item) {
+        return item['_id'].toString() == id;
+      },
+    );
+
     _cargarProductos();
+
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Producto eliminado del inventario')),
+        const SnackBar(
+          content: Text(
+            'Producto eliminado del inventario',
+          ),
+        ),
       );
     }
   }
@@ -327,58 +800,314 @@ class _ProductosScreenState extends State<ProductosScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: backgroundColor,
       appBar: AppBar(
-        title: const Text('Gestión de Inventario'),
+        backgroundColor: backgroundColor,
+        foregroundColor: headingColor,
+        surfaceTintColor: backgroundColor,
+        elevation: 0,
+        title: const Text(
+          'Gestión de Inventario',
+          style: TextStyle(
+            color: headingColor,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
         actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: _cargarProductos),
+          IconButton(
+            icon: const Icon(
+              Icons.refresh_rounded,
+            ),
+            tooltip: 'Actualizar inventario',
+            onPressed: _cargarProductos,
+          ),
+          const SizedBox(width: 8),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: buttonColor,
+              ),
+            )
           : _productos.isEmpty
-              ? const Center(child: Text('No hay productos registrados.'))
-              : ListView.builder(
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.inventory_2_outlined,
+                          color: buttonColor,
+                          size: 62,
+                        ),
+                        SizedBox(height: 15),
+                        Text(
+                          'No hay productos registrados.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: headingColor,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    20,
+                    14,
+                    20,
+                    100,
+                  ),
                   itemCount: _productos.length,
-                  itemBuilder: (context, index) {
-                    final prod = _productos[index];
-                    return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.inventory_2_outlined),
-                        ),
-                        title: Text(
-                          "${prod['name']} ${prod['brand'] != null && prod['brand'].toString().isNotEmpty ? '(${prod['brand']})' : ''}",
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text("Código: ${prod['bar_code'] ?? 'Sin código'}"),
-                            Text("Stock: ${prod['stock']} ${prod['unit'] ?? 'pza'} | Venta: \$${prod['sale_price']}"),
-                          ],
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.edit, color: Colors.blue),
-                              onPressed: () => _mostrarFormulario(producto: prod),
+                  separatorBuilder: (
+                    BuildContext context,
+                    int index,
+                  ) {
+                    return const SizedBox(height: 12);
+                  },
+                  itemBuilder: (
+                    BuildContext context,
+                    int index,
+                  ) {
+                    final dynamic producto = _productos[index];
+
+                    final String nombre =
+                        (producto['name'] ?? 'Sin nombre').toString();
+
+                    final String marca = (producto['brand'] ?? '').toString();
+
+                    final String codigo =
+                        (producto['bar_code'] ?? 'Sin código').toString();
+
+                    final String unidad =
+                        (producto['unit'] ?? 'pza').toString();
+
+                    final double stock = double.tryParse(
+                          producto['stock']?.toString() ?? '0',
+                        ) ??
+                        0.0;
+
+                    final double precioVenta = double.tryParse(
+                          producto['sale_price']?.toString() ?? '0',
+                        ) ??
+                        0.0;
+
+                    final double stockMinimo = double.tryParse(
+                          producto['min_stock']?.toString() ?? '0',
+                        ) ??
+                        0.0;
+
+                    final bool stockBajo = stock <= stockMinimo;
+
+                    return Container(
+                      padding: const EdgeInsets.all(17),
+                      decoration: BoxDecoration(
+                        color: containerColor,
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: headingColor.withOpacity(
+                              0.035,
                             ),
-                            IconButton(
-                              icon: const Icon(Icons.delete, color: Colors.red),
-                              onPressed: () => _eliminarProducto(prod['_id'].toString()),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                          ],
-                        ),
+                            child: Icon(
+                              producto['is_fractional'] == true
+                                  ? Icons.scale_outlined
+                                  : Icons.inventory_2_outlined,
+                              color: stockBajo ? Colors.redAccent : buttonColor,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  marca.isEmpty ? nombre : '$nombre ($marca)',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: headingColor,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.qr_code_2_rounded,
+                                      color: subtitleColor,
+                                      size: 15,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        'Código: $codigo',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: subtitleColor,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 5),
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 6,
+                                  children: [
+                                    _buildInfoPill(
+                                      icon: Icons.inventory_outlined,
+                                      text:
+                                          'Stock: ${_formatNumber(stock)} $unidad',
+                                      color: stockBajo
+                                          ? Colors.redAccent
+                                          : subtitleColor,
+                                    ),
+                                    _buildInfoPill(
+                                      icon: Icons.attach_money_rounded,
+                                      text:
+                                          '\$${precioVenta.toStringAsFixed(2)}',
+                                      color: headingColor,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 38,
+                                height: 38,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  tooltip: 'Editar',
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    color: buttonColor,
+                                    size: 21,
+                                  ),
+                                  onPressed: () {
+                                    _mostrarFormulario(
+                                      producto: Map<String, dynamic>.from(
+                                        producto,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              SizedBox(
+                                width: 38,
+                                height: 38,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  tooltip: 'Eliminar',
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: Colors.redAccent,
+                                    size: 21,
+                                  ),
+                                  onPressed: () {
+                                    _eliminarProducto(
+                                      producto['_id'].toString(),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     );
                   },
                 ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _mostrarFormulario(),
-        child: const Icon(Icons.add),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          _mostrarFormulario();
+        },
+        backgroundColor: buttonColor,
+        foregroundColor: Colors.white,
+        elevation: 2,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text(
+          'Agregar',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
       ),
     );
+  }
+
+  Widget _buildInfoPill({
+    required IconData icon,
+    required String text,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 9,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            color: color,
+            size: 14,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatNumber(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+
+    return value.toStringAsFixed(2);
   }
 }

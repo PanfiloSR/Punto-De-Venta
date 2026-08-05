@@ -1,8 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../services/api_service.dart';
 import 'productos_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -15,21 +14,27 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  // ============================================================
+  // COLORES DEL DISEÑO
+  // ============================================================
+
   static const Color headingColor = Color(0xFF002254);
   static const Color buttonColor = Color(0xFF00C0FF);
   static const Color logoColor = Color(0xFF06BEE1);
   static const Color hintColor = Color(0xFF878787);
   static const Color iconColor = Color(0xFFA5A5A5);
-  static const Color containerColor = Color(0xFFe9f1fa);
+  static const Color containerColor = Color(0xFFE9F1FA);
   static const Color backgroundColor = Colors.white;
+
+  // ============================================================
+  // CONTROLADORES Y AUTENTICACIÓN
+  // ============================================================
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _emailController =
-  TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
 
-  final TextEditingController _passwordController =
-  TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
@@ -46,6 +51,10 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  // ============================================================
+  // INICIO DE SESIÓN
+  // ============================================================
+
   Future<void> _iniciarSesion() async {
     FocusScope.of(context).unfocus();
 
@@ -60,13 +69,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       final UserCredential userCredential =
-      await _auth.signInWithEmailAndPassword(
+          await _auth.signInWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
 
-      final String? jwtToken =
-      await userCredential.user?.getIdToken();
+      final String? jwtToken = await userCredential.user?.getIdToken();
 
       if (jwtToken == null || jwtToken.isEmpty) {
         throw Exception(
@@ -74,17 +82,20 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
 
-
       if (!mounted) {
         return;
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Inicio de sesión exitoso.'),
+          content: Text(
+            'Inicio de sesión exitoso.',
+          ),
         ),
       );
 
+      // Se conserva la funcionalidad actual:
+      // después del login abre ProductosScreen.
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -94,13 +105,20 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
     } on FirebaseAuthException catch (error) {
+      if (!mounted) {
+        return;
+      }
+
       setState(() {
         _errorMessage = _mapFirebaseError(error);
       });
     } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
       setState(() {
-        _errorMessage =
-        'Ocurrió un error inesperado. Intenta nuevamente.';
+        _errorMessage = 'Ocurrió un error inesperado. Intenta nuevamente.';
       });
     } finally {
       if (mounted) {
@@ -112,8 +130,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   String _mapFirebaseError(
-      FirebaseAuthException error,
-      ) {
+    FirebaseAuthException error,
+  ) {
     switch (error.code) {
       case 'invalid-email':
         return 'El correo electrónico no tiene un formato válido.';
@@ -136,6 +154,10 @@ class _LoginScreenState extends State<LoginScreen> {
         return error.message ?? 'No fue posible iniciar sesión.';
     }
   }
+
+  // ============================================================
+  // DISEÑO DE LOS CAMPOS
+  // ============================================================
 
   InputDecoration _lineInputDecoration({
     required String hint,
@@ -197,10 +219,12 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  // ============================================================
+  // PANTALLA
+  // ============================================================
+
   @override
-  Widget build(
-      BuildContext context,
-      ) {
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: backgroundColor,
       body: SafeArea(
@@ -286,8 +310,7 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Form(
         key: _formKey,
         child: Column(
-          crossAxisAlignment:
-          CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
               'Iniciar sesión',
@@ -302,6 +325,8 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(
               height: 28,
             ),
+
+            // Correo electrónico
             TextFormField(
               controller: _emailController,
               keyboardType: TextInputType.emailAddress,
@@ -316,9 +341,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 hint: 'Correo electrónico',
                 icon: Icons.email_outlined,
               ),
-              validator: (
-                  String? value,
-                  ) {
+              validator: (String? value) {
                 final String email = value?.trim() ?? '';
 
                 if (email.isEmpty) {
@@ -335,6 +358,8 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(
               height: 20,
             ),
+
+            // Contraseña
             TextFormField(
               controller: _passwordController,
               obscureText: _obscurePassword,
@@ -354,8 +379,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 suffixIcon: IconButton(
                   onPressed: () {
                     setState(() {
-                      _obscurePassword =
-                      !_obscurePassword;
+                      _obscurePassword = !_obscurePassword;
                     });
                   },
                   icon: Icon(
@@ -367,9 +391,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-              validator: (
-                  String? value,
-                  ) {
+              validator: (String? value) {
                 if (value == null || value.isEmpty) {
                   return 'Ingresa tu contraseña.';
                 }
@@ -377,6 +399,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 return null;
               },
             ),
+
+            // Error de Firebase
             if (_errorMessage.isNotEmpty) ...[
               const SizedBox(
                 height: 20,
@@ -408,39 +432,38 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(
               height: 34,
             ),
+
+            // Botón ingresar
             SizedBox(
               height: 54,
               child: FilledButton(
-                onPressed:
-                _isLoading ? null : _iniciarSesion,
+                onPressed: _isLoading ? null : _iniciarSesion,
                 style: FilledButton.styleFrom(
                   backgroundColor: buttonColor,
                   foregroundColor: Colors.white,
-                  disabledBackgroundColor:
-                  buttonColor.withOpacity(0.45),
+                  disabledBackgroundColor: buttonColor.withOpacity(0.45),
                   elevation: 0,
                   shape: RoundedRectangleBorder(
-                    borderRadius:
-                    BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
                 child: _isLoading
                     ? const SizedBox(
-                  width: 23,
-                  height: 23,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.4,
-                    color: Colors.white,
-                  ),
-                )
+                        width: 23,
+                        height: 23,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: Colors.white,
+                        ),
+                      )
                     : const Text(
-                  'Ingresar',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.2,
-                  ),
-                ),
+                        'Ingresar',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
               ),
             ),
           ],

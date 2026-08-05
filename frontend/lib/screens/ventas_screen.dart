@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../services/mock_db_service.dart';
 import '../services/scanner_screen.dart';
 
@@ -12,25 +13,44 @@ class VentasScreen extends StatefulWidget {
 }
 
 class _VentasScreenState extends State<VentasScreen> {
+  static const Color headingColor = Color(0xFF002254);
+  static const Color buttonColor = Color(0xFF00C0FF);
+  static const Color containerColor = Color(0xFFE9F1FA);
+  static const Color subtitleColor = Color(0xFF718197);
+  static const Color backgroundColor = Colors.white;
+
   final TextEditingController _manualCodeController = TextEditingController();
-  final TextEditingController _montoRecibidoController = TextEditingController();
+  final TextEditingController _montoRecibidoController =
+      TextEditingController();
   final TextEditingController _clienteFiadoController = TextEditingController();
   final TextEditingController _whatsappController = TextEditingController();
 
   final List<Map<String, dynamic>> _itemsTicket = [];
   double _totalVenta = 0.0;
 
+  @override
+  void dispose() {
+    _manualCodeController.dispose();
+    _montoRecibidoController.dispose();
+    _clienteFiadoController.dispose();
+    _whatsappController.dispose();
+    super.dispose();
+  }
+
   void _recalcularTotal() {
     double tempTotal = 0.0;
-    for (var item in _itemsTicket) {
+
+    for (final item in _itemsTicket) {
       final double precio = item['precio'] as double;
       final dynamic cantidad = item['cantidad'];
+
       if (cantidad is double) {
         tempTotal += precio * cantidad;
       } else if (cantidad is int) {
         tempTotal += precio * cantidad;
       }
     }
+
     setState(() {
       _totalVenta = tempTotal;
     });
@@ -38,16 +58,20 @@ class _VentasScreenState extends State<VentasScreen> {
 
   // --- BÚSQUEDA Y CONFIRMACIÓN POR CÓDIGO DE BARRAS ---
   void _agregarProductoPorCodigo(String codigo) {
-    final codigoLimpio = codigo.trim();
+    final String codigoLimpio = codigo.trim();
+
     if (codigoLimpio.isEmpty) {
-      _mostrarSnackBar("⚠️ Ingresa un código de barras para verificar.", color: Colors.orange);
+      _mostrarSnackBar(
+        '⚠️ Ingresa un código de barras para verificar.',
+        color: Colors.orange,
+      );
       return;
     }
 
-    final productoEncontrado = MockDbService.obtenerProductoPorCodigo(codigoLimpio);
+    final productoEncontrado =
+        MockDbService.obtenerProductoPorCodigo(codigoLimpio);
 
     if (productoEncontrado != null) {
-      // Si el producto es a granel, redirigimos al diálogo de peso
       if (productoEncontrado['esGranel'] == true) {
         _mostrarDialogoIngresarPeso(productoEncontrado);
         _manualCodeController.clear();
@@ -56,31 +80,48 @@ class _VentasScreenState extends State<VentasScreen> {
 
       final String idProducto = productoEncontrado['_id'].toString();
       final String nombre = productoEncontrado['name'] ?? 'Producto Sin Nombre';
-      
+
       final double precio = double.tryParse(
-            (productoEncontrado['sale_price'] ?? productoEncontrado['price'] ?? '0').toString(),
-          ) ?? 0.0;
+            (productoEncontrado['sale_price'] ??
+                    productoEncontrado['price'] ??
+                    '0')
+                .toString(),
+          ) ??
+          0.0;
 
       final double stockDisponible = double.tryParse(
             (productoEncontrado['stock'] ?? '0').toString(),
-          ) ?? 0.0;
+          ) ??
+          0.0;
 
-      final indexExistente = _itemsTicket.indexWhere((item) => item['id'] == idProducto);
+      final int indexExistente = _itemsTicket.indexWhere(
+        (item) => item['id'] == idProducto,
+      );
 
       if (indexExistente != -1) {
         final dynamic cantidadActual = _itemsTicket[indexExistente]['cantidad'];
+
         if (cantidadActual + 1 > stockDisponible) {
-          _mostrarSnackBar("⚠️ Stock insuficiente (${stockDisponible.toInt()} disponibles)", color: Colors.orange);
+          _mostrarSnackBar(
+            '⚠️ Stock insuficiente '
+            '(${stockDisponible.toInt()} disponibles)',
+            color: Colors.orange,
+          );
           return;
         }
+
         setState(() {
           _itemsTicket[indexExistente]['cantidad'] += 1;
         });
       } else {
         if (stockDisponible < 1) {
-          _mostrarSnackBar("⚠️ Producto agotado en inventario", color: Colors.orange);
+          _mostrarSnackBar(
+            '⚠️ Producto agotado en inventario',
+            color: Colors.orange,
+          );
           return;
         }
+
         setState(() {
           _itemsTicket.add({
             'id': idProducto,
@@ -95,77 +136,173 @@ class _VentasScreenState extends State<VentasScreen> {
 
       _recalcularTotal();
       _manualCodeController.clear();
-      _mostrarSnackBar('✅ "$nombre" agregado al ticket', color: Colors.green);
+
+      _mostrarSnackBar(
+        '✅ "$nombre" agregado al ticket',
+        color: Colors.green,
+      );
     } else {
-      _mostrarSnackBar('❌ El producto con código "$codigoLimpio" NO existe.', color: Colors.red);
+      _mostrarSnackBar(
+        '❌ El producto con código "$codigoLimpio" NO existe.',
+        color: Colors.red,
+      );
     }
   }
 
   // --- MODAL DE PRODUCTOS / A GRANEL ---
   void _abrirCatalogoProductos() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: backgroundColor,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(28),
+        ),
       ),
-      builder: (context) {
+      builder: (BuildContext context) {
         return DraggableScrollableSheet(
           expand: false,
-          initialChildSize: 0.6,
-          minChildSize: 0.4,
+          initialChildSize: 0.60,
+          minChildSize: 0.40,
           maxChildSize: 0.85,
-          builder: (context, scrollController) {
+          builder: (
+            BuildContext context,
+            ScrollController scrollController,
+          ) {
             final productosMock = MockDbService.productos;
 
             return Padding(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.fromLTRB(
+                20,
+                12,
+                20,
+                20,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    "Selecciona un Producto / A Granel",
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD0D8E3),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
                   ),
-                  const Divider(),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Selecciona un producto',
+                    style: TextStyle(
+                      color: headingColor,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Productos por unidad y productos a granel',
+                    style: TextStyle(
+                      color: subtitleColor,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
                   Expanded(
-                    child: ListView.builder(
+                    child: ListView.separated(
                       controller: scrollController,
                       itemCount: productosMock.length,
-                      itemBuilder: (context, index) {
+                      separatorBuilder: (_, __) {
+                        return const SizedBox(height: 10);
+                      },
+                      itemBuilder: (
+                        BuildContext context,
+                        int index,
+                      ) {
                         final prod = productosMock[index];
                         final bool esGranel = prod['esGranel'] == true;
-                        final double precio = double.tryParse((prod['sale_price'] ?? '0').toString()) ?? 0.0;
+                        final double precio = double.tryParse(
+                              (prod['sale_price'] ?? '0').toString(),
+                            ) ??
+                            0.0;
 
-                        return ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: esGranel ? Colors.lightGreen.shade100 : Colors.blue.shade100,
-                            child: Icon(
-                              esGranel ? Icons.scale : Icons.shopping_bag,
-                              color: esGranel ? Colors.green.shade800 : Colors.blue.shade800,
+                        return Material(
+                          color: containerColor,
+                          borderRadius: BorderRadius.circular(18),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () {
+                              Navigator.pop(context);
+
+                              if (esGranel) {
+                                _mostrarDialogoIngresarPeso(prod);
+                              } else {
+                                _agregarProductoPorCodigo(
+                                  prod['bar_code'].toString(),
+                                );
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(15),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 48,
+                                    height: 48,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Icon(
+                                      esGranel
+                                          ? Icons.scale_rounded
+                                          : Icons.shopping_bag_outlined,
+                                      color:
+                                          esGranel ? Colors.green : buttonColor,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          prod['name'] ?? '',
+                                          style: const TextStyle(
+                                            color: headingColor,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          esGranel
+                                              ? '\$${precio.toStringAsFixed(2)} / Kilo'
+                                              : 'Código: '
+                                                  '${prod['bar_code']} · '
+                                                  '\$${precio.toStringAsFixed(2)} c/u',
+                                          style: const TextStyle(
+                                            color: subtitleColor,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    esGranel
+                                        ? Icons.add_chart_rounded
+                                        : Icons.add_circle_outline,
+                                    color:
+                                        esGranel ? Colors.green : buttonColor,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          title: Text(
-                            prod['name'] ?? '',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          subtitle: Text(
-                            esGranel 
-                              ? "\$${precio.toStringAsFixed(2)} / Kilo"
-                              : "Código: ${prod['bar_code']} | \$${precio.toStringAsFixed(2)} c/u",
-                          ),
-                          trailing: Icon(
-                            esGranel ? Icons.add_chart : Icons.add_circle_outline,
-                            color: Colors.green,
-                          ),
-                          onTap: () {
-                            Navigator.pop(context); // Cierra la lista
-                            if (esGranel) {
-                              _mostrarDialogoIngresarPeso(prod);
-                            } else {
-                              _agregarProductoPorCodigo(prod['bar_code'].toString());
-                            }
-                          },
                         );
                       },
                     ),
@@ -180,25 +317,55 @@ class _VentasScreenState extends State<VentasScreen> {
   }
 
   // --- DIÁLOGO PARA INGRESAR PESO A GRANEL ---
-  void _mostrarDialogoIngresarPeso(Map<String, dynamic> producto) {
+  void _mostrarDialogoIngresarPeso(
+    Map<String, dynamic> producto,
+  ) {
     final TextEditingController pesoController = TextEditingController();
-    final double precioPorKilo = double.tryParse((producto['sale_price'] ?? '0').toString()) ?? 0.0;
+
+    final double precioPorKilo = double.tryParse(
+          (producto['sale_price'] ?? '0').toString(),
+        ) ??
+        0.0;
+
     double calculoSubtotal = 0.0;
 
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (dialogContext) {
+      builder: (BuildContext dialogContext) {
         return StatefulBuilder(
-          builder: (context, setDialogState) {
+          builder: (
+            BuildContext context,
+            StateSetter setDialogState,
+          ) {
             return AlertDialog(
+              backgroundColor: backgroundColor,
+              surfaceTintColor: backgroundColor,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
               title: Row(
                 children: [
-                  const Icon(Icons.scale, color: Colors.green),
-                  const SizedBox(width: 8),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE7F6EC),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: const Icon(
+                      Icons.scale_rounded,
+                      color: Colors.green,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      producto['name'] ?? 'Producto A Granel',
-                      style: const TextStyle(fontSize: 18),
+                      producto['name'] ?? 'Producto a granel',
+                      style: const TextStyle(
+                        color: headingColor,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                 ],
@@ -207,53 +374,92 @@ class _VentasScreenState extends State<VentasScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text("Precio por Kilo: \$${precioPorKilo.toStringAsFixed(2)}",
-                      style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.grey)),
-                  const SizedBox(height: 15),
+                  Text(
+                    'Precio por kilo: '
+                    '\$${precioPorKilo.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      color: subtitleColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   TextField(
                     controller: pesoController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Ingresa el peso en Kilos (ej. 0.5 o 1.25)',
-                      hintText: '0.00',
-                      suffixText: 'kg',
-                      border: OutlineInputBorder(),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
-                    onChanged: (val) {
-                      final double peso = double.tryParse(val.trim()) ?? 0.0;
+                    autofocus: true,
+                    decoration: _inputDecoration(
+                      label: 'Peso en kilos',
+                      hint: '0.00',
+                      suffixText: 'kg',
+                      icon: Icons.monitor_weight_outlined,
+                    ),
+                    onChanged: (String value) {
+                      final double peso = double.tryParse(value.trim()) ?? 0.0;
+
                       setDialogState(() {
                         calculoSubtotal = peso * precioPorKilo;
                       });
                     },
                   ),
-                  const SizedBox(height: 15),
+                  const SizedBox(height: 16),
                   Container(
-                    padding: const EdgeInsets.all(10),
                     width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
                     ),
-                    child: Text(
-                      "Importe: \$${calculoSubtotal.toStringAsFixed(2)}",
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green),
-                      textAlign: TextAlign.center,
+                    decoration: BoxDecoration(
+                      color: containerColor,
+                      borderRadius: BorderRadius.circular(17),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Importe',
+                          style: TextStyle(
+                            color: subtitleColor,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '\$${calculoSubtotal.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            color: headingColor,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
                   child: const Text('Cancelar'),
                 ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: buttonColor,
+                    foregroundColor: Colors.white,
+                  ),
                   onPressed: () {
-                    final double peso = double.tryParse(pesoController.text.trim()) ?? 0.0;
+                    final double peso = double.tryParse(
+                          pesoController.text.trim(),
+                        ) ??
+                        0.0;
+
                     if (peso <= 0) {
-                      _mostrarSnackBar("Ingresa un peso válido mayor a 0.", color: Colors.orange);
+                      _mostrarSnackBar(
+                        'Ingresa un peso válido mayor a 0.',
+                        color: Colors.orange,
+                      );
                       return;
                     }
 
@@ -262,7 +468,7 @@ class _VentasScreenState extends State<VentasScreen> {
                         'id': producto['_id'].toString(),
                         'nombre': "${producto['name']} ($peso kg)",
                         'precio': precioPorKilo,
-                        'cantidad': peso, // Guardamos los kilos como cantidad
+                        'cantidad': peso,
                         'esGranel': true,
                         'code': producto['bar_code'] ?? 'GRANEL',
                       });
@@ -270,29 +476,39 @@ class _VentasScreenState extends State<VentasScreen> {
 
                     _recalcularTotal();
                     Navigator.pop(dialogContext);
-                    _mostrarSnackBar('✅ ${producto['name']} ($peso kg) agregado', color: Colors.green);
+
+                    _mostrarSnackBar(
+                      '✅ ${producto['name']} '
+                      '($peso kg) agregado',
+                      color: Colors.green,
+                    );
                   },
-                  child: const Text('Agregar al Ticket'),
+                  child: const Text('Agregar al ticket'),
                 ),
               ],
             );
           },
         );
       },
-    );
+    ).whenComplete(pesoController.dispose);
   }
 
   void _eliminarProductoTicket(int index) {
     setState(() {
       _itemsTicket.removeAt(index);
     });
+
     _recalcularTotal();
   }
 
   void _abrirEscaner() async {
     final String? codigoEscaneado = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (context) => const ScannerScreen()),
+      MaterialPageRoute(
+        builder: (BuildContext context) {
+          return const ScannerScreen();
+        },
+      ),
     );
 
     if (codigoEscaneado != null && codigoEscaneado.isNotEmpty) {
@@ -300,13 +516,23 @@ class _VentasScreenState extends State<VentasScreen> {
     }
   }
 
-  void _mostrarSnackBar(String texto, {Color color = Colors.black87}) {
-    if (!mounted) return;
+  void _mostrarSnackBar(
+    String texto, {
+    Color color = Colors.black87,
+  }) {
+    if (!mounted) {
+      return;
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(texto),
         backgroundColor: color,
         duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
       ),
     );
   }
@@ -316,17 +542,20 @@ class _VentasScreenState extends State<VentasScreen> {
     _montoRecibidoController.clear();
     _clienteFiadoController.clear();
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: backgroundColor,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(28),
+        ),
       ),
-      builder: (context) {
-        return Padding(
+      builder: (BuildContext context) {
+        return SingleChildScrollView(
           padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-            top: 20,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+            top: 12,
             left: 20,
             right: 20,
           ),
@@ -334,74 +563,188 @@ class _VentasScreenState extends State<VentasScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                "Total a cobrar: \$${_totalVenta.toStringAsFixed(2)}",
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.green),
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD0D8E3),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
               ),
-              const SizedBox(height: 16),
-
-              // EFECTIVO
-              const Text("1. Pago en Efectivo", style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
+              const SizedBox(height: 20),
+              const Text(
+                'Finalizar venta',
+                style: TextStyle(
+                  color: headingColor,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 17,
+                ),
+                decoration: BoxDecoration(
+                  color: headingColor,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Total a cobrar',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '\$${_totalVenta.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              _sectionTitle(
+                icon: Icons.payments_outlined,
+                title: 'Pago en efectivo',
+              ),
+              const SizedBox(height: 10),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: TextField(
                       controller: _montoRecibidoController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'Recibido (\$)',
-                        border: OutlineInputBorder(),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: _inputDecoration(
+                        label: 'Recibido',
+                        prefixText: '\$',
+                        icon: Icons.attach_money_rounded,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () {
-                      final double monto = double.tryParse(_montoRecibidoController.text) ?? 0.0;
-                      if (monto < _totalVenta) {
-                        _mostrarSnackBar("El efectivo ingresado es insuficiente.", color: Colors.red);
-                        return;
-                      }
-                      final double cambio = monto - _totalVenta;
-                      Navigator.pop(context);
-                      _procesarVenta(tipoPago: "Efectivo", cambio: cambio, cliente: "Público General");
-                    },
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
-                    child: const Text("Cobrar"),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    height: 56,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: buttonColor,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      onPressed: () {
+                        final double monto = double.tryParse(
+                              _montoRecibidoController.text,
+                            ) ??
+                            0.0;
+
+                        if (monto < _totalVenta) {
+                          _mostrarSnackBar(
+                            'El efectivo ingresado es insuficiente.',
+                            color: Colors.red,
+                          );
+                          return;
+                        }
+
+                        final double cambio = monto - _totalVenta;
+
+                        Navigator.pop(context);
+
+                        _procesarVenta(
+                          tipoPago: 'Efectivo',
+                          cambio: cambio,
+                          cliente: 'Público General',
+                        );
+                      },
+                      child: const Text(
+                        'Cobrar',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
-              const Divider(height: 32),
-
-              // FIADO
-              const Text("2. Registrar como Fiado (Crédito)", style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
+              const SizedBox(height: 24),
+              _sectionTitle(
+                icon: Icons.assignment_late_outlined,
+                title: 'Registrar como fiado',
+                color: Colors.orange,
+              ),
+              const SizedBox(height: 10),
               TextField(
                 controller: _clienteFiadoController,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre del Cliente',
-                  hintText: 'Ej. Don Carlos',
-                  border: OutlineInputBorder(),
+                decoration: _inputDecoration(
+                  label: 'Nombre del cliente',
+                  hint: 'Ej. Don Carlos',
+                  icon: Icons.person_outline_rounded,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
-                child: OutlinedButton(
+                height: 52,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.orange,
+                    side: const BorderSide(
+                      color: Colors.orange,
+                      width: 1.3,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
                   onPressed: () {
-                    final String nombreCliente = _clienteFiadoController.text.trim();
+                    final String nombreCliente =
+                        _clienteFiadoController.text.trim();
+
                     if (nombreCliente.isEmpty) {
-                      _mostrarSnackBar("Indica el nombre del cliente que fiará.", color: Colors.orange);
+                      _mostrarSnackBar(
+                        'Indica el nombre del cliente que fiará.',
+                        color: Colors.orange,
+                      );
                       return;
                     }
+
                     Navigator.pop(context);
-                    _procesarVenta(tipoPago: "Fiado", cambio: 0.0, cliente: nombreCliente);
+
+                    _procesarVenta(
+                      tipoPago: 'Fiado',
+                      cambio: 0.0,
+                      cliente: nombreCliente,
+                    );
                   },
-                  style: OutlinedButton.styleFrom(foregroundColor: Colors.orange),
-                  child: const Text("Confirmar Fiado"),
+                  icon: const Icon(
+                    Icons.bookmark_added_outlined,
+                  ),
+                  label: const Text(
+                    'Confirmar fiado',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ),
+              const SizedBox(height: 4),
             ],
           ),
         );
@@ -410,7 +753,11 @@ class _VentasScreenState extends State<VentasScreen> {
   }
 
   // --- REGISTRO DE VENTA Y DESCUENTO DE STOCK ---
-  void _procesarVenta({required String tipoPago, required double cambio, required String cliente}) {
+  void _procesarVenta({
+    required String tipoPago,
+    required double cambio,
+    required String cliente,
+  }) {
     final DateTime ahora = DateTime.now();
 
     final Map<String, dynamic> registroVenta = {
@@ -419,22 +766,45 @@ class _VentasScreenState extends State<VentasScreen> {
       'total': _totalVenta,
       'tipoPago': tipoPago,
       'cliente': cliente,
-      'items': List<Map<String, dynamic>>.from(_itemsTicket),
+      'items': List<Map<String, dynamic>>.from(
+        _itemsTicket,
+      ),
     };
 
     MockDbService.registrarVenta(registroVenta);
 
-    for (var item in _itemsTicket) {
-      final index = MockDbService.productos.indexWhere((p) => p['_id'].toString() == item['id'].toString());
+    for (final item in _itemsTicket) {
+      final int index = MockDbService.productos.indexWhere(
+        (producto) {
+          return producto['_id'].toString() == item['id'].toString();
+        },
+      );
+
       if (index != -1) {
-        final double stockActual = double.tryParse(MockDbService.productos[index]['stock']?.toString() ?? '0') ?? 0.0;
+        final double stockActual = double.tryParse(
+              MockDbService.productos[index]['stock']?.toString() ?? '0',
+            ) ??
+            0.0;
+
         final dynamic cantidadVendida = item['cantidad'];
-        final double desc = (cantidadVendida is num) ? cantidadVendida.toDouble() : 1.0;
-        MockDbService.productos[index]['stock'] = (stockActual - desc).clamp(0.0, 999999.0);
+
+        final double descuento =
+            cantidadVendida is num ? cantidadVendida.toDouble() : 1.0;
+
+        MockDbService.productos[index]['stock'] =
+            (stockActual - descuento).clamp(
+          0.0,
+          999999.0,
+        );
       }
     }
 
-    _mostrarTicketYFinalizar(tipoPago: tipoPago, cambio: cambio, cliente: cliente, fecha: ahora);
+    _mostrarTicketYFinalizar(
+      tipoPago: tipoPago,
+      cambio: cambio,
+      cliente: cliente,
+      fecha: ahora,
+    );
   }
 
   void _mostrarTicketYFinalizar({
@@ -450,67 +820,95 @@ class _VentasScreenState extends State<VentasScreen> {
       fecha: fecha,
     );
 
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.receipt_long, color: Colors.green),
-            SizedBox(width: 8),
-            Text("Ticket de Venta"),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          backgroundColor: backgroundColor,
+          surfaceTintColor: backgroundColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: const Row(
             children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade300),
-                ),
-                child: Text(
-                  ticketTexto,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                ),
+              Icon(
+                Icons.receipt_long_rounded,
+                color: buttonColor,
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _whatsappController,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'Teléfono WhatsApp (10 dígitos)',
-                  hintText: '7711234567',
-                  prefixIcon: Icon(Icons.send_to_mobile),
-                  border: OutlineInputBorder(),
+              SizedBox(width: 10),
+              Text(
+                'Ticket de venta',
+                style: TextStyle(
+                  color: headingColor,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ],
           ),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.share, color: Colors.green),
-            tooltip: 'Enviar por WhatsApp',
-            onPressed: () => _enviarTicketWhatsapp(ticketTexto),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: containerColor,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    ticketTexto,
+                    style: const TextStyle(
+                      color: headingColor,
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _whatsappController,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  decoration: _inputDecoration(
+                    label: 'Teléfono WhatsApp',
+                    hint: '7711234567',
+                    icon: Icons.send_to_mobile_outlined,
+                  ),
+                ),
+              ],
+            ),
           ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              Navigator.pop(context);
-            },
-            child: const Text("Finalizar y Salir"),
-          ),
-        ],
-      ),
+          actions: [
+            IconButton(
+              icon: const Icon(
+                Icons.share_rounded,
+                color: Colors.green,
+              ),
+              tooltip: 'Enviar por WhatsApp',
+              onPressed: () {
+                _enviarTicketWhatsapp(ticketTexto);
+              },
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: buttonColor,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.pop(context);
+              },
+              child: const Text('Finalizar y salir'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -520,183 +918,524 @@ class _VentasScreenState extends State<VentasScreen> {
     required String cliente,
     required DateTime fecha,
   }) {
-    final fechaFormateada =
-        "${fecha.day.toString().padLeft(2, '0')}/${fecha.month.toString().padLeft(2, '0')}/${fecha.year} ${fecha.hour.toString().padLeft(2, '0')}:${fecha.minute.toString().padLeft(2, '0')}";
+    final String fechaFormateada = '${fecha.day.toString().padLeft(2, '0')}/'
+        '${fecha.month.toString().padLeft(2, '0')}/'
+        '${fecha.year} '
+        '${fecha.hour.toString().padLeft(2, '0')}:'
+        '${fecha.minute.toString().padLeft(2, '0')}';
 
-    StringBuffer sb = StringBuffer();
-    sb.writeln("=== TICKET DE VENTA ===");
-    sb.writeln("Fecha: $fechaFormateada");
-    sb.writeln("Cliente: $cliente");
-    sb.writeln("Método: $tipoPago");
-    sb.writeln("-----------------------");
-    for (var item in _itemsTicket) {
+    final StringBuffer sb = StringBuffer();
+
+    sb.writeln('=== TICKET DE VENTA ===');
+    sb.writeln('Fecha: $fechaFormateada');
+    sb.writeln('Cliente: $cliente');
+    sb.writeln('Método: $tipoPago');
+    sb.writeln('-----------------------');
+
+    for (final item in _itemsTicket) {
       final double precio = item['precio'] as double;
       final dynamic cantidad = item['cantidad'];
-      final double subtotal = (cantidad is num) ? precio * cantidad.toDouble() : 0.0;
-      
+
+      final double subtotal =
+          cantidad is num ? precio * cantidad.toDouble() : 0.0;
+
       if (item['esGranel'] == true) {
-        sb.writeln("${item['nombre']}");
-        sb.writeln("   \$${precio.toStringAsFixed(2)}/kg -> \$${subtotal.toStringAsFixed(2)}");
+        sb.writeln('${item['nombre']}');
+        sb.writeln(
+          '   \$${precio.toStringAsFixed(2)}/kg -> '
+          '\$${subtotal.toStringAsFixed(2)}',
+        );
       } else {
-        sb.writeln("${cantidad}x ${item['nombre']}");
-        sb.writeln("   \$${precio.toStringAsFixed(2)} -> \$${subtotal.toStringAsFixed(2)}");
+        sb.writeln('${cantidad}x ${item['nombre']}');
+        sb.writeln(
+          '   \$${precio.toStringAsFixed(2)} -> '
+          '\$${subtotal.toStringAsFixed(2)}',
+        );
       }
     }
-    sb.writeln("-----------------------");
-    sb.writeln("TOTAL: \$${_totalVenta.toStringAsFixed(2)}");
-    if (tipoPago == "Efectivo") {
-      sb.writeln("Cambio: \$${cambio.toStringAsFixed(2)}");
+
+    sb.writeln('-----------------------');
+    sb.writeln(
+      'TOTAL: \$${_totalVenta.toStringAsFixed(2)}',
+    );
+
+    if (tipoPago == 'Efectivo') {
+      sb.writeln(
+        'Cambio: \$${cambio.toStringAsFixed(2)}',
+      );
     }
-    sb.writeln("\n¡Gracias por su compra!");
+
+    sb.writeln('\n¡Gracias por su compra!');
+
     return sb.toString();
   }
 
   void _enviarTicketWhatsapp(String ticketTexto) async {
-    final telefono = _whatsappController.text.trim();
+    final String telefono = _whatsappController.text.trim();
+
     if (telefono.length < 10) {
-      _mostrarSnackBar("Ingresa un número de 10 dígitos válido.", color: Colors.orange);
+      _mostrarSnackBar(
+        'Ingresa un número de 10 dígitos válido.',
+        color: Colors.orange,
+      );
       return;
     }
 
-    final mensaje = Uri.encodeComponent(ticketTexto);
-    final url = Uri.parse("https://api.whatsapp.com/send?phone=52$telefono&text=$mensaje");
+    final String mensaje = Uri.encodeComponent(ticketTexto);
+
+    final Uri url = Uri.parse(
+      'https://api.whatsapp.com/send?'
+      'phone=52$telefono&text=$mensaje',
+    );
 
     try {
       if (await canLaunchUrl(url)) {
-        await launchUrl(url, mode: LaunchMode.externalApplication);
+        await launchUrl(
+          url,
+          mode: LaunchMode.externalApplication,
+        );
       } else {
-        final lizo = await launchUrl(url, mode: LaunchMode.externalApplication);
-        if (!lizo) {
-          _mostrarSnackBar("No se pudo abrir WhatsApp.", color: Colors.red);
+        final bool abierto = await launchUrl(
+          url,
+          mode: LaunchMode.externalApplication,
+        );
+
+        if (!abierto) {
+          _mostrarSnackBar(
+            'No se pudo abrir WhatsApp.',
+            color: Colors.red,
+          );
         }
       }
-    } catch (e) {
-      _mostrarSnackBar("Error al intentar abrir WhatsApp.", color: Colors.red);
+    } catch (_) {
+      _mostrarSnackBar(
+        'Error al intentar abrir WhatsApp.',
+        color: Colors.red,
+      );
     }
+  }
+
+  InputDecoration _inputDecoration({
+    required String label,
+    String? hint,
+    String? prefixText,
+    String? suffixText,
+    IconData? icon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixText: prefixText,
+      suffixText: suffixText,
+      prefixIcon: icon == null
+          ? null
+          : Icon(
+              icon,
+              color: const Color(0xFFA5A5A5),
+            ),
+      filled: true,
+      fillColor: containerColor,
+      labelStyle: const TextStyle(
+        color: subtitleColor,
+      ),
+      hintStyle: const TextStyle(
+        color: Color(0xFFA5A5A5),
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: const BorderSide(
+          color: buttonColor,
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle({
+    required IconData icon,
+    required String title,
+    Color color = buttonColor,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            icon,
+            color: color,
+            size: 21,
+          ),
+        ),
+        const SizedBox(width: 11),
+        Text(
+          title,
+          style: const TextStyle(
+            color: headingColor,
+            fontSize: 17,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Iniciar Venta')),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('ESCANEAR'),
-                    onPressed: _abrirEscaner,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.list_alt),
-                    label: const Text('PRODUCTOS / GRANEL'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue.shade50,
+      backgroundColor: backgroundColor,
+      appBar: AppBar(
+        backgroundColor: backgroundColor,
+        foregroundColor: headingColor,
+        surfaceTintColor: backgroundColor,
+        elevation: 0,
+        title: const Text(
+          'Iniciar venta',
+          style: TextStyle(
+            color: headingColor,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            20,
+            10,
+            20,
+            18,
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: FilledButton.icon(
+                        icon: const Icon(
+                          Icons.qr_code_scanner_rounded,
+                        ),
+                        label: const Text('ESCANEAR'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: buttonColor,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(17),
+                          ),
+                        ),
+                        onPressed: _abrirEscaner,
+                      ),
                     ),
-                    onPressed: _abrirCatalogoProductos,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(
+                          Icons.list_alt_rounded,
+                        ),
+                        label: const Text(
+                          'PRODUCTOS / GRANEL',
+                          textAlign: TextAlign.center,
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: headingColor,
+                          backgroundColor: containerColor,
+                          side: BorderSide.none,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(17),
+                          ),
+                        ),
+                        onPressed: _abrirCatalogoProductos,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 13),
+              TextField(
+                controller: _manualCodeController,
+                decoration: _inputDecoration(
+                  label: 'Código de barras',
+                  hint: 'Teclear código...',
+                  icon: Icons.qr_code_2_rounded,
+                ).copyWith(
+                  suffixIcon: IconButton(
+                    icon: const Icon(
+                      Icons.check_circle_rounded,
+                      color: buttonColor,
+                      size: 28,
+                    ),
+                    tooltip: 'Verificar y agregar',
+                    onPressed: () {
+                      _agregarProductoPorCodigo(
+                        _manualCodeController.text,
+                      );
+                    },
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-
-            // CAMPO CON BOTÓN CONFIRMAR CÓDIGO
-            TextField(
-              controller: _manualCodeController,
-              decoration: InputDecoration(
-                labelText: 'Teclear código de barras...',
-                border: const OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.check_circle, color: Colors.green, size: 28),
-                  tooltip: 'Verificar y Agregar',
-                  onPressed: () => _agregarProductoPorCodigo(_manualCodeController.text),
-                ),
+                onSubmitted: _agregarProductoPorCodigo,
               ),
-              onSubmitted: _agregarProductoPorCodigo,
-            ),
-            const SizedBox(height: 15),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Ticket de Venta:',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Ticket de venta',
+                      style: TextStyle(
+                        color: headingColor,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: containerColor,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${_itemsTicket.length} productos',
+                      style: const TextStyle(
+                        color: headingColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 5),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(8.0),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: _itemsTicket.isEmpty
-                    ? const Center(child: Text('Escanea o selecciona productos para el ticket...'))
-                    : ListView.builder(
-                        itemCount: _itemsTicket.length,
-                        itemBuilder: (context, index) {
-                          final item = _itemsTicket[index];
-                          final double precio = item['precio'] as double;
-                          final dynamic cantidad = item['cantidad'];
-                          final bool esGranel = item['esGranel'] == true;
-                          final double subtotal = (cantidad is num) ? precio * cantidad.toDouble() : 0.0;
-
-                          return ListTile(
-                            dense: true,
-                            leading: Icon(
-                              esGranel ? Icons.scale : Icons.check_circle_outline,
-                              color: Colors.green,
-                            ),
-                            title: Text(
-                              esGranel ? item['nombre'] : "${cantidad}x ${item['nombre']}",
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            subtitle: Text(
-                              esGranel 
-                                ? "\$${precio.toStringAsFixed(2)} / kg" 
-                                : "\$${precio.toStringAsFixed(2)} c/u",
-                            ),
-                            trailing: Row(
+              const SizedBox(height: 10),
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF7FAFD),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: const Color(0xFFE5EDF5),
+                    ),
+                  ),
+                  child: _itemsTicket.isEmpty
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(20),
+                            child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  "\$${subtotal.toStringAsFixed(2)}",
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                Icon(
+                                  Icons.receipt_long_outlined,
+                                  color: buttonColor,
+                                  size: 55,
                                 ),
-                                IconButton(
-                                  icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
-                                  onPressed: () => _eliminarProductoTicket(index),
+                                SizedBox(height: 13),
+                                Text(
+                                  'Escanea o selecciona productos '
+                                  'para agregarlos al ticket.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: subtitleColor,
+                                    fontSize: 15,
+                                  ),
                                 ),
                               ],
                             ),
-                          );
-                        },
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: _itemsTicket.length,
+                          separatorBuilder: (_, __) {
+                            return const SizedBox(height: 9);
+                          },
+                          itemBuilder: (
+                            BuildContext context,
+                            int index,
+                          ) {
+                            final item = _itemsTicket[index];
+                            final double precio = item['precio'] as double;
+                            final dynamic cantidad = item['cantidad'];
+                            final bool esGranel = item['esGranel'] == true;
+
+                            final double subtotal = cantidad is num
+                                ? precio * cantidad.toDouble()
+                                : 0.0;
+
+                            return Container(
+                              padding: const EdgeInsets.all(13),
+                              decoration: BoxDecoration(
+                                color: containerColor,
+                                borderRadius: BorderRadius.circular(17),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(
+                                        13,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      esGranel
+                                          ? Icons.scale_rounded
+                                          : Icons.check_circle_outline,
+                                      color:
+                                          esGranel ? Colors.green : buttonColor,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          esGranel
+                                              ? item['nombre']
+                                              : '${cantidad}x '
+                                                  '${item['nombre']}',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: headingColor,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          esGranel
+                                              ? '\$${precio.toStringAsFixed(2)} / kg'
+                                              : '\$${precio.toStringAsFixed(2)} c/u',
+                                          style: const TextStyle(
+                                            color: subtitleColor,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        '\$${subtotal.toStringAsFixed(2)}',
+                                        style: const TextStyle(
+                                          color: headingColor,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: 34,
+                                        height: 34,
+                                        child: IconButton(
+                                          padding: EdgeInsets.zero,
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                            color: Colors.redAccent,
+                                            size: 21,
+                                          ),
+                                          onPressed: () {
+                                            _eliminarProductoTicket(
+                                              index,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 15,
+                ),
+                decoration: BoxDecoration(
+                  color: headingColor,
+                  borderRadius: BorderRadius.circular(19),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'TOTAL',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
+                    ),
+                    Text(
+                      '\$${_totalVenta.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'TOTAL: \$${_totalVenta.toStringAsFixed(2)}',
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.green),
-            ),
-            const SizedBox(height: 10),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                backgroundColor: Colors.green,
-                foregroundColor: Colors.white,
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: buttonColor,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: buttonColor.withOpacity(0.35),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  onPressed:
+                      _itemsTicket.isEmpty ? null : _mostrarOpcionesCobro,
+                  icon: const Icon(
+                    Icons.payments_rounded,
+                  ),
+                  label: const Text(
+                    'COBRAR / FINALIZAR VENTA',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
               ),
-              onPressed: _itemsTicket.isEmpty ? null : _mostrarOpcionesCobro,
-              child: const Text('COBRAR / FINALIZAR VENTA'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

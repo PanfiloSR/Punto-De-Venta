@@ -11,7 +11,7 @@ class ApiService {
     if (kIsWeb) {
       return 'http://localhost:3000';
     } else {
-      return 'http://192.168.0.21:3000'; // <- Actualiza esta IP si cambió
+      return 'http://10.0.108.117:3000'; // <- Actualiza esta IP si cambió
     }
   }
 
@@ -26,7 +26,8 @@ class ApiService {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken(false);
 
     if (token == null) {
-      debugPrint("⚠️ [ApiService] Alerta: No se encontró token JWT en el usuario de Firebase.");
+      debugPrint(
+          "⚠️ [ApiService] Alerta: No se encontró token JWT en el usuario de Firebase.");
     }
 
     return {
@@ -108,7 +109,8 @@ class ApiService {
     } catch (e) {
       _logDioError('actualizarProducto', e);
       if (e is DioException && e.response == null) {
-        await _localDb.enqueue('product', 'update', {'_id': id, ...datosProducto}.toString());
+        await _localDb.enqueue(
+            'product', 'update', {'_id': id, ...datosProducto}.toString());
       }
       return false;
     }
@@ -230,7 +232,8 @@ class ApiService {
     return [];
   }
 
-  Future<bool> actualizarUsuario(String id, Map<String, dynamic> datosUsuario) async {
+  Future<bool> actualizarUsuario(
+      String id, Map<String, dynamic> datosUsuario) async {
     try {
       final headers = await _getHeaders();
       final response = await _dio.put(
