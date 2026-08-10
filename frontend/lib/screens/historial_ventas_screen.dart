@@ -1,6 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-
-import '../services/mock_db_service.dart';
+import 'package:http/http.dart' as http;
 
 class HistorialVentasScreen extends StatefulWidget {
   const HistorialVentasScreen({super.key});
@@ -26,9 +26,12 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
   // FUNCIONALIDAD ACTUAL
   // ============================================================
 
-  List<Map<String, dynamic>> _ventas = [];
+  final String apiUrl = 'http://localhost:3000/api/ventas';
 
+  List<Map<String, dynamic>> _ventas = [];
   String _filtroTipo = 'Todos';
+  bool _isLoading = true;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -36,10 +39,30 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
     _cargarHistorial();
   }
 
-  void _cargarHistorial() {
+  Future<void> _cargarHistorial() async {
     setState(() {
-      _ventas = MockDbService.obtenerHistorial();
+      _isLoading = true;
+      _errorMessage = null;
     });
+
+    try {
+      final response = await http.get(Uri.parse(apiUrl));
+
+      if (response.statusCode == 200) {
+        final List<dynamic> data = json.decode(response.body);
+        setState(() {
+          _ventas = List<Map<String, dynamic>>.from(data);
+          _isLoading = false;
+        });
+      } else {
+        throw Exception('Error al obtener ventas');
+      }
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'No se pudo conectar con el servidor.';
+      });
+    }
   }
 
   List<Map<String, dynamic>> get _ventasFiltradas {
@@ -48,8 +71,17 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
     }
 
     return _ventas.where((Map<String, dynamic> venta) {
-      return venta['tipoPago'] == _filtroTipo;
+      final String tipo = venta['tipoPago'] ?? venta['payment_type'] ?? 'Efectivo';
+      return tipo == _filtroTipo;
     }).toList();
+  }
+
+  String _obtenerNombreUsuario(dynamic userData) {
+    if (userData == null) return 'Administrador';
+    if (userData is Map) {
+      return userData['name'] ?? userData['username'] ?? 'Administrador';
+    }
+    return 'Administrador';
   }
 
   // ============================================================
@@ -62,7 +94,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
     final DateTime fecha = venta['fecha'] is DateTime
         ? venta['fecha'] as DateTime
         : DateTime.tryParse(
-              venta['fecha']?.toString() ?? '',
+              venta['fecha']?.toString() ?? venta['createdAt']?.toString() ?? '',
             ) ??
             DateTime.now();
 
@@ -79,7 +111,9 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
         ) ??
         0.0;
 
-    final bool esFiado = venta['tipoPago'] == 'Fiado';
+    final String tipoPago = venta['tipoPago'] ?? venta['payment_type'] ?? 'Efectivo';
+    final bool esFiado = tipoPago == 'Fiado';
+    final String atendidoPor = _obtenerNombreUsuario(venta['user_id']);
 
     showModalBottomSheet<void>(
       context: context,
@@ -141,7 +175,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        venta['tipoPago']?.toString() ?? 'Efectivo',
+                        tipoPago,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 12,
@@ -165,7 +199,17 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
                 _buildInformationRow(
                   icon: Icons.person_outline_rounded,
                   label: 'Cliente',
-                  value: venta['cliente']?.toString() ?? 'Público General',
+                  value: venta['cliente']?.toString() ??
+                      venta['client_name']?.toString() ??
+                      'Público General',
+                ),
+                const SizedBox(
+                  height: 10,
+                ),
+                _buildInformationRow(
+                  icon: Icons.badge_outlined,
+                  label: 'Atendido por',
+                  value: atendidoPor,
                 ),
                 const SizedBox(
                   height: 24,
@@ -201,16 +245,20 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
                   ...items.map<Widget>(
                     (dynamic item) {
                       final double precio = double.tryParse(
-                            item['precio']?.toString() ?? '0',
+                            item['precio']?.toString() ?? item['price']?.toString() ?? '0',
                           ) ??
                           0.0;
 
-                      final int cantidad = int.tryParse(
-                            item['cantidad']?.toString() ?? '1',
+                      final double cantidad = double.tryParse(
+                            item['cantidad']?.toString() ?? item['quantity']?.toString() ?? '1',
                           ) ??
-                          1;
+                          1.0;
 
                       final double subtotal = precio * cantidad;
+
+                      final String cantidadTexto = cantidad.truncateToDouble() == cantidad
+                          ? cantidad.toInt().toString()
+                          : cantidad.toStringAsFixed(2);
 
                       return Container(
                         margin: const EdgeInsets.only(
@@ -246,8 +294,8 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '$cantidad x '
-                                    '${item['nombre'] ?? 'Producto'}',
+                                    '$cantidadTexto x '
+                                    '${item['nombre'] ?? item['name'] ?? 'Producto'}',
                                     style: const TextStyle(
                                       color: headingColor,
                                       fontSize: 15,
@@ -500,195 +548,224 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
           // ====================================================
 
           Expanded(
-            child: _ventasFiltradas.isEmpty
+            child: _isLoading
                 ? const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.receipt_long_outlined,
-                            color: buttonColor,
-                            size: 58,
-                          ),
-                          SizedBox(
-                            height: 14,
-                          ),
-                          Text(
-                            'No hay ventas registradas.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: headingColor,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    child: CircularProgressIndicator(),
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(
-                      20,
-                      2,
-                      20,
-                      30,
-                    ),
-                    itemCount: _ventasFiltradas.length,
-                    separatorBuilder: (
-                      BuildContext context,
-                      int index,
-                    ) {
-                      return const SizedBox(
-                        height: 11,
-                      );
-                    },
-                    itemBuilder: (
-                      BuildContext context,
-                      int index,
-                    ) {
-                      final Map<String, dynamic> venta =
-                          _ventasFiltradas[index];
-
-                      final DateTime fecha = venta['fecha'] is DateTime
-                          ? venta['fecha'] as DateTime
-                          : DateTime.tryParse(
-                                venta['fecha']?.toString() ?? '',
-                              ) ??
-                              DateTime.now();
-
-                      final bool esFiado = venta['tipoPago'] == 'Fiado';
-
-                      final double total = double.tryParse(
-                            venta['total']?.toString() ?? '0',
-                          ) ??
-                          0.0;
-
-                      final String fechaTexto =
-                          '${fecha.day.toString().padLeft(2, '0')}/'
-                          '${fecha.month.toString().padLeft(2, '0')}/'
-                          '${fecha.year} '
-                          '${fecha.hour.toString().padLeft(2, '0')}:'
-                          '${fecha.minute.toString().padLeft(2, '0')}';
-
-                      return Material(
-                        color: containerColor,
-                        borderRadius: BorderRadius.circular(21),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(
-                            21,
-                          ),
-                          onTap: () {
-                            _mostrarDetalleVenta(
-                              venta,
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.all(
-                              17,
+                : _errorMessage != null
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _errorMessage!,
+                              style: const TextStyle(
+                                color: Colors.red,
+                              ),
                             ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 50,
-                                  height: 50,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(
-                                      15,
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    esFiado
-                                        ? Icons.assignment_late_outlined
-                                        : Icons.payments_outlined,
-                                    color: esFiado
-                                        ? Colors.orange
-                                        : const Color(
-                                            0xFF43A047,
-                                          ),
-                                    size: 26,
-                                  ),
-                                ),
-                                const SizedBox(
-                                  width: 14,
-                                ),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        venta['cliente']?.toString() ??
-                                            'Cliente',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: headingColor,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                      const SizedBox(
-                                        height: 4,
-                                      ),
-                                      Text(
-                                        fechaTexto,
-                                        style: const TextStyle(
-                                          color: subtitleColor,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      const SizedBox(
-                                        height: 3,
-                                      ),
-                                      Text(
-                                        venta['tipoPago']?.toString() ??
-                                            'Efectivo',
-                                        style: TextStyle(
-                                          color: esFiado
-                                              ? Colors.orange
-                                              : const Color(
-                                                  0xFF43A047,
-                                                ),
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(
-                                  width: 10,
-                                ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      '\$${total.toStringAsFixed(2)}',
-                                      style: const TextStyle(
-                                        color: headingColor,
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                    const SizedBox(
-                                      height: 5,
-                                    ),
-                                    const Icon(
-                                      Icons.chevron_right_rounded,
-                                      color: subtitleColor,
-                                    ),
-                                  ],
-                                ),
-                              ],
+                            const SizedBox(
+                              height: 10,
                             ),
-                          ),
+                            ElevatedButton(
+                              onPressed: _cargarHistorial,
+                              child: const Text('Reintentar'),
+                            ),
+                          ],
                         ),
-                      );
-                    },
-                  ),
+                      )
+                    : _ventasFiltradas.isEmpty
+                        ? const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.receipt_long_outlined,
+                                    color: buttonColor,
+                                    size: 58,
+                                  ),
+                                  SizedBox(
+                                    height: 14,
+                                  ),
+                                  Text(
+                                    'No hay ventas registradas.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: headingColor,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(
+                              20,
+                              2,
+                              20,
+                              30,
+                            ),
+                            itemCount: _ventasFiltradas.length,
+                            separatorBuilder: (
+                              BuildContext context,
+                              int index,
+                            ) {
+                              return const SizedBox(
+                                height: 11,
+                              );
+                            },
+                            itemBuilder: (
+                              BuildContext context,
+                              int index,
+                            ) {
+                              final Map<String, dynamic> venta =
+                                  _ventasFiltradas[index];
+
+                              final DateTime fecha = venta['fecha'] is DateTime
+                                  ? venta['fecha'] as DateTime
+                                  : DateTime.tryParse(
+                                        venta['fecha']?.toString() ??
+                                            venta['createdAt']?.toString() ??
+                                            '',
+                                      ) ??
+                                      DateTime.now();
+
+                              final String tipoPago =
+                                  venta['tipoPago'] ?? venta['payment_type'] ?? 'Efectivo';
+                              final bool esFiado = tipoPago == 'Fiado';
+
+                              final double total = double.tryParse(
+                                    venta['total']?.toString() ?? '0',
+                                  ) ??
+                                  0.0;
+
+                              final String fechaTexto =
+                                  '${fecha.day.toString().padLeft(2, '0')}/'
+                                  '${fecha.month.toString().padLeft(2, '0')}/'
+                                  '${fecha.year} '
+                                  '${fecha.hour.toString().padLeft(2, '0')}:'
+                                  '${fecha.minute.toString().padLeft(2, '0')}';
+
+                              return Material(
+                                color: containerColor,
+                                borderRadius: BorderRadius.circular(21),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(
+                                    21,
+                                  ),
+                                  onTap: () {
+                                    _mostrarDetalleVenta(
+                                      venta,
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(
+                                      17,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 50,
+                                          height: 50,
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(
+                                              15,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            esFiado
+                                                ? Icons.assignment_late_outlined
+                                                : Icons.payments_outlined,
+                                            color: esFiado
+                                                ? Colors.orange
+                                                : const Color(
+                                                    0xFF43A047,
+                                                  ),
+                                            size: 26,
+                                          ),
+                                        ),
+                                        const SizedBox(
+                                          width: 14,
+                                        ),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                venta['cliente']?.toString() ??
+                                                    venta['client_name']?.toString() ??
+                                                    'Cliente',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: headingColor,
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                              ),
+                                              const SizedBox(
+                                                height: 4,
+                                              ),
+                                              Text(
+                                                fechaTexto,
+                                                style: const TextStyle(
+                                                  color: subtitleColor,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                              const SizedBox(
+                                                height: 3,
+                                              ),
+                                              Text(
+                                                tipoPago,
+                                                style: TextStyle(
+                                                  color: esFiado
+                                                      ? Colors.orange
+                                                      : const Color(
+                                                          0xFF43A047,
+                                                        ),
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(
+                                          width: 10,
+                                        ),
+                                        Column(
+                                          crossAxisAlignment: CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              '\$${total.toStringAsFixed(2)}',
+                                              style: const TextStyle(
+                                                color: headingColor,
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                            const SizedBox(
+                                              height: 5,
+                                            ),
+                                            const Icon(
+                                              Icons.chevron_right_rounded,
+                                              color: subtitleColor,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
           ),
         ],
       ),

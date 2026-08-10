@@ -11,6 +11,9 @@ const ProductSchema = new mongoose.Schema({
   // Merma/perecedero -> margen sugerido 20% (F8 del SRS) en vez de 15%
   is_waste_susceptible: { type: Boolean, default: false },
 
+  // Fecha de caducidad necesaria para la pantalla de Alertas (AlertasScreen)
+  expiration_date: { type: Date, default: null },
+
   category_id: { type: Number, default: 1 },
 
   // Código de barras comercial O código interno autogenerado de 13 dígitos (T1)

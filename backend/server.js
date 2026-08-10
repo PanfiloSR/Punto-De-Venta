@@ -6,6 +6,7 @@ const connectDB = require('./config/db');
 const productosRoutes = require('./routes/productos.routes');
 const proveedoresRoutes = require('./routes/proveedores.routes');
 const usuariosRoutes = require('./routes/usuarios.routes');
+const ventasRoutes = require('./routes/sales.routes');
 
 const app = express();
 

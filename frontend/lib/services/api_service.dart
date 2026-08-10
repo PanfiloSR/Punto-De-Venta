@@ -266,4 +266,51 @@ class ApiService {
       return null;
     }
   }
+
+  // ============================================================
+  // MÓDULO DE VENTAS (HISTORIAL Y CREACIÓN)
+  // ============================================================
+
+  /// Obtiene el historial de ventas desde la API
+  Future<List<dynamic>> obtenerVentas() async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.get(
+        '$_baseUrl/ventas', // O '$_baseUrl/api/ventas' según tu server.js
+        options: Options(headers: headers),
+      );
+
+      if (response.statusCode == 200) {
+        debugPrint("✅ Ventas cargadas exitosamente desde MongoDB Atlas");
+        return List<dynamic>.from(response.data);
+      }
+    } catch (e) {
+      _logDioError('obtenerVentas', e);
+    }
+    return [];
+  }
+
+  /// Guarda una nueva venta completa con sus items en MongoDB Atlas
+  Future<bool> crearVenta(Map<String, dynamic> datosVenta) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.post(
+        '$_baseUrl/ventas', // O '$_baseUrl/api/ventas' según tu server.js
+        data: datosVenta,
+        options: Options(headers: headers),
+      );
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        debugPrint("✅ Venta guardada correctamente en MongoDB Atlas");
+        return true;
+      }
+    } catch (e) {
+      _logDioError('crearVenta', e);
+      if (e is DioException && e.response == null) {
+        // Encolar para sincronización offline si aplica
+        await _localDb.enqueue('sale', 'create', datosVenta.toString());
+      }
+    }
+    return false;
+  }
 }
