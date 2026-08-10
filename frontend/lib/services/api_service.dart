@@ -17,8 +17,8 @@ class ApiService {
 
   final Dio _dio = Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 5),
-      receiveTimeout: const Duration(seconds: 5),
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 10),
     ),
   );
 
@@ -62,7 +62,7 @@ class ApiService {
       if (response.statusCode == 200) {
         final productos = List<Map<String, dynamic>>.from(response.data);
         await _localDb.upsertProducts(productos);
-        debugPrint("✅ Productos cargados exitosamente desde MongoDB");
+        debugPrint("✅ Productos cargados exitosamente desde MongoDB Atlas");
         return productos;
       }
     } catch (e) {
@@ -156,7 +156,7 @@ class ApiService {
       if (response.statusCode == 200) {
         final proveedores = List<dynamic>.from(response.data);
         await _localDb.upsertProviders(proveedores);
-        debugPrint("✅ Proveedores cargados exitosamente desde MongoDB");
+        debugPrint("✅ Proveedores cargados exitosamente desde MongoDB Atlas");
         return proveedores;
       }
     } catch (e) {

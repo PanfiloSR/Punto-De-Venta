@@ -50,6 +50,16 @@ class _VentasScreenState extends State<VentasScreen> {
     super.dispose();
   }
 
+  // --- PARSER SEGURO PARA MONGO DB (Decimal128, String, int, double) ---
+  double _parsearNumero(dynamic valor) {
+    if (valor == null) return 0.0;
+    if (valor is num) return valor.toDouble();
+    if (valor is Map && valor.containsKey(r'$numberDecimal')) {
+      return double.tryParse(valor[r'$numberDecimal'].toString()) ?? 0.0;
+    }
+    return double.tryParse(valor.toString()) ?? 0.0;
+  }
+
   // --- CARGA DE PRODUCTOS DESDE EL BACKEND ---
   Future<void> _cargarProductos() async {
     setState(() {
@@ -120,18 +130,13 @@ class _VentasScreenState extends State<VentasScreen> {
       final String idProducto = productoEncontrado['_id'].toString();
       final String nombre = productoEncontrado['name'] ?? 'Producto Sin Nombre';
 
-      final double precio = double.tryParse(
-            (productoEncontrado['sale_price'] ??
-                    productoEncontrado['price'] ??
-                    '0')
-                .toString(),
-          ) ??
-          0.0;
+      final double precio = _parsearNumero(
+        productoEncontrado['sale_price'] ??
+            productoEncontrado['precio'] ??
+            productoEncontrado['price'],
+      );
 
-      final double stockDisponible = double.tryParse(
-            (productoEncontrado['stock'] ?? '0').toString(),
-          ) ??
-          0.0;
+      final double stockDisponible = _parsearNumero(productoEncontrado['stock']);
 
       final int indexExistente = _itemsTicket.indexWhere(
         (item) => item['id'] == idProducto,
@@ -278,10 +283,11 @@ class _VentasScreenState extends State<VentasScreen> {
                       ) {
                         final prod = productosApi[index];
                         final bool esGranel = prod['esGranel'] == true;
-                        final double precio = double.tryParse(
-                              (prod['sale_price'] ?? '0').toString(),
-                            ) ??
-                            0.0;
+
+                        final double precio = _parsearNumero(
+                          prod['sale_price'] ?? prod['precio'] ?? prod['price'],
+                        );
+                        final double stock = _parsearNumero(prod['stock']);
 
                         return Material(
                           color: containerColor,
@@ -335,10 +341,8 @@ class _VentasScreenState extends State<VentasScreen> {
                                         const SizedBox(height: 4),
                                         Text(
                                           esGranel
-                                              ? '\$${precio.toStringAsFixed(2)} / Kilo'
-                                              : 'Código: '
-                                                  '${prod['bar_code']} · '
-                                                  '\$${precio.toStringAsFixed(2)} c/u',
+                                              ? '\$${precio.toStringAsFixed(2)} / Kilo · Stock: $stock kg'
+                                              : 'Código: ${prod['bar_code']} · \$${precio.toStringAsFixed(2)} c/u · Stock: ${stock.toInt()}',
                                           style: const TextStyle(
                                             color: subtitleColor,
                                             fontSize: 13,
@@ -377,10 +381,9 @@ class _VentasScreenState extends State<VentasScreen> {
   ) {
     final TextEditingController pesoController = TextEditingController();
 
-    final double precioPorKilo = double.tryParse(
-          (producto['sale_price'] ?? '0').toString(),
-        ) ??
-        0.0;
+    final double precioPorKilo = _parsearNumero(
+      producto['sale_price'] ?? producto['precio'] ?? producto['price'],
+    );
 
     double calculoSubtotal = 0.0;
 
