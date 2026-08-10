@@ -11,7 +11,7 @@ class ApiService {
     if (kIsWeb) {
       return 'http://localhost:3000';
     } else {
-      return 'http://10.0.108.117:3000'; // <- Actualiza esta IP si cambió
+      return 'http://192.168.0.15:3000'; // <- Actualiza esta IP si cambió
     }
   }
 
@@ -37,8 +37,6 @@ class ApiService {
     };
   }
 
-  // Helper centralizado para loguear el motivo REAL de un fallo de Dio.
-  // Imprime status code + body que regresó el backend (no solo el mensaje genérico de Dio).
   void _logDioError(String contexto, Object e) {
     if (e is DioException) {
       debugPrint("❌ [$contexto] status: ${e.response?.statusCode}");
@@ -86,7 +84,6 @@ class ApiService {
       return response.statusCode == 201;
     } catch (e) {
       _logDioError('crearProducto', e);
-      // Solo se encola offline si es un problema de conexión, no si el backend rechazó los datos (4xx).
       if (e is DioException && e.response == null) {
         await _localDb.enqueue('product', 'create', datosProducto.toString());
       }
@@ -146,36 +143,44 @@ class ApiService {
   }
 
   // ============================================================
-  // MÓDULO DE PROVEEDORES (CRUD COMPLETO)
+  // MÓDULO DE PROVEEDORES (CRUD COMPLETO) con soporte Offline-First
   // ============================================================
 
   Future<List<dynamic>> obtenerProveedores() async {
     try {
       final headers = await _getHeaders();
       final response = await _dio.get(
-        '$_baseUrl/providers',
+        '$_baseUrl/proveedores',
         options: Options(headers: headers),
       );
       if (response.statusCode == 200) {
-        return response.data;
+        final proveedores = List<dynamic>.from(response.data);
+        await _localDb.upsertProviders(proveedores);
+        debugPrint("✅ Proveedores cargados exitosamente desde MongoDB");
+        return proveedores;
       }
     } catch (e) {
       _logDioError('obtenerProveedores', e);
     }
-    return [];
+
+    debugPrint("📦 Cargando proveedores desde LocalDb (modo offline)...");
+    return await _localDb.getLocalProviders();
   }
 
   Future<bool> crearProveedor(Map<String, dynamic> datosProveedor) async {
     try {
       final headers = await _getHeaders();
       final response = await _dio.post(
-        '$_baseUrl/providers',
+        '$_baseUrl/proveedores',
         data: datosProveedor,
         options: Options(headers: headers),
       );
       return response.statusCode == 201 || response.statusCode == 200;
     } catch (e) {
       _logDioError('crearProveedor', e);
+      if (e is DioException && e.response == null) {
+        await _localDb.enqueue('provider', 'create', datosProveedor.toString());
+      }
       return false;
     }
   }
@@ -187,13 +192,17 @@ class ApiService {
     try {
       final headers = await _getHeaders();
       final response = await _dio.put(
-        '$_baseUrl/providers/$id',
+        '$_baseUrl/proveedores/$id',
         data: datosProveedor,
         options: Options(headers: headers),
       );
       return response.statusCode == 200;
     } catch (e) {
       _logDioError('actualizarProveedor', e);
+      if (e is DioException && e.response == null) {
+        await _localDb.enqueue(
+            'provider', 'update', {'_id': id, ...datosProveedor}.toString());
+      }
       return false;
     }
   }
@@ -202,7 +211,7 @@ class ApiService {
     try {
       final headers = await _getHeaders();
       final response = await _dio.delete(
-        '$_baseUrl/providers/$id',
+        '$_baseUrl/proveedores/$id',
         options: Options(headers: headers),
       );
       return response.statusCode == 200;
@@ -248,7 +257,6 @@ class ApiService {
     }
   }
 
-  // Prueba de conexión con el backend (usada en el TestScreen)
   Future<Map<String, dynamic>?> verificarTest() async {
     try {
       final response = await _dio.get('$_baseUrl/');

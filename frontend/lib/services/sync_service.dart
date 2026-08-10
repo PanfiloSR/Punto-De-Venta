@@ -41,6 +41,10 @@ class SyncService {
         exito = await _apiService.crearProducto(payload);
       } else if (item['entity'] == 'product' && item['action'] == 'update') {
         exito = await _apiService.actualizarProducto(payload['_id'], payload);
+      } else if (item['entity'] == 'provider' && item['action'] == 'create') {
+        exito = await _apiService.crearProveedor(payload);
+      } else if (item['entity'] == 'provider' && item['action'] == 'update') {
+        exito = await _apiService.actualizarProveedor(payload['_id'], payload);
       }
 
       if (exito) {
@@ -48,10 +52,15 @@ class SyncService {
       }
     }
 
-    // Refresca el catálogo local con lo que haya en el servidor
-    final remotos = await _apiService.obtenerProductos();
-    if (remotos.isNotEmpty) {
-      await _localDb.upsertProducts(List<Map<String, dynamic>>.from(remotos));
+    // Refresca los catálogos locales con lo que haya en el servidor
+    final productosRemotos = await _apiService.obtenerProductos();
+    if (productosRemotos.isNotEmpty) {
+      await _localDb.upsertProducts(List<Map<String, dynamic>>.from(productosRemotos));
+    }
+
+    final proveedoresRemotos = await _apiService.obtenerProveedores();
+    if (proveedoresRemotos.isNotEmpty) {
+      await _localDb.upsertProviders(proveedoresRemotos);
     }
   }
 }

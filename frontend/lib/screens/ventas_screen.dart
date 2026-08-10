@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../services/mock_db_service.dart';
+import '../services/api_service.dart';
 import '../services/scanner_screen.dart';
 
 class VentasScreen extends StatefulWidget {
@@ -19,6 +19,8 @@ class _VentasScreenState extends State<VentasScreen> {
   static const Color subtitleColor = Color(0xFF718197);
   static const Color backgroundColor = Colors.white;
 
+  final ApiService _apiService = ApiService();
+
   final TextEditingController _manualCodeController = TextEditingController();
   final TextEditingController _montoRecibidoController =
       TextEditingController();
@@ -28,6 +30,17 @@ class _VentasScreenState extends State<VentasScreen> {
   final List<Map<String, dynamic>> _itemsTicket = [];
   double _totalVenta = 0.0;
 
+  // --- Productos cargados desde el backend (ApiService) ---
+  List<Map<String, dynamic>> _productos = [];
+  bool _cargandoProductos = true;
+  bool _procesandoVenta = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarProductos();
+  }
+
   @override
   void dispose() {
     _manualCodeController.dispose();
@@ -35,6 +48,33 @@ class _VentasScreenState extends State<VentasScreen> {
     _clienteFiadoController.dispose();
     _whatsappController.dispose();
     super.dispose();
+  }
+
+  // --- CARGA DE PRODUCTOS DESDE EL BACKEND ---
+  Future<void> _cargarProductos() async {
+    setState(() {
+      _cargandoProductos = true;
+    });
+
+    final List<dynamic> productos = await _apiService.obtenerProductos();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _productos = List<Map<String, dynamic>>.from(productos);
+      _cargandoProductos = false;
+    });
+  }
+
+  Map<String, dynamic>? _obtenerProductoPorCodigo(String codigo) {
+    for (final producto in _productos) {
+      if (producto['bar_code']?.toString() == codigo) {
+        return producto;
+      }
+    }
+    return null;
   }
 
   void _recalcularTotal() {
@@ -68,8 +108,7 @@ class _VentasScreenState extends State<VentasScreen> {
       return;
     }
 
-    final productoEncontrado =
-        MockDbService.obtenerProductoPorCodigo(codigoLimpio);
+    final productoEncontrado = _obtenerProductoPorCodigo(codigoLimpio);
 
     if (productoEncontrado != null) {
       if (productoEncontrado['esGranel'] == true) {
@@ -151,6 +190,22 @@ class _VentasScreenState extends State<VentasScreen> {
 
   // --- MODAL DE PRODUCTOS / A GRANEL ---
   void _abrirCatalogoProductos() {
+    if (_cargandoProductos) {
+      _mostrarSnackBar(
+        '⏳ Cargando productos, intenta de nuevo en un momento.',
+        color: Colors.orange,
+      );
+      return;
+    }
+
+    if (_productos.isEmpty) {
+      _mostrarSnackBar(
+        '⚠️ No hay productos disponibles.',
+        color: Colors.orange,
+      );
+      return;
+    }
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -170,7 +225,7 @@ class _VentasScreenState extends State<VentasScreen> {
             BuildContext context,
             ScrollController scrollController,
           ) {
-            final productosMock = MockDbService.productos;
+            final productosApi = _productos;
 
             return Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -213,7 +268,7 @@ class _VentasScreenState extends State<VentasScreen> {
                   Expanded(
                     child: ListView.separated(
                       controller: scrollController,
-                      itemCount: productosMock.length,
+                      itemCount: productosApi.length,
                       separatorBuilder: (_, __) {
                         return const SizedBox(height: 10);
                       },
@@ -221,7 +276,7 @@ class _VentasScreenState extends State<VentasScreen> {
                         BuildContext context,
                         int index,
                       ) {
-                        final prod = productosMock[index];
+                        final prod = productosApi[index];
                         final bool esGranel = prod['esGranel'] == true;
                         final double precio = double.tryParse(
                               (prod['sale_price'] ?? '0').toString(),
@@ -649,30 +704,32 @@ class _VentasScreenState extends State<VentasScreen> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      onPressed: () {
-                        final double monto = double.tryParse(
-                              _montoRecibidoController.text,
-                            ) ??
-                            0.0;
+                      onPressed: _procesandoVenta
+                          ? null
+                          : () async {
+                              final double monto = double.tryParse(
+                                    _montoRecibidoController.text,
+                                  ) ??
+                                  0.0;
 
-                        if (monto < _totalVenta) {
-                          _mostrarSnackBar(
-                            'El efectivo ingresado es insuficiente.',
-                            color: Colors.red,
-                          );
-                          return;
-                        }
+                              if (monto < _totalVenta) {
+                                _mostrarSnackBar(
+                                  'El efectivo ingresado es insuficiente.',
+                                  color: Colors.red,
+                                );
+                                return;
+                              }
 
-                        final double cambio = monto - _totalVenta;
+                              final double cambio = monto - _totalVenta;
 
-                        Navigator.pop(context);
+                              Navigator.pop(context);
 
-                        _procesarVenta(
-                          tipoPago: 'Efectivo',
-                          cambio: cambio,
-                          cliente: 'Público General',
-                        );
-                      },
+                              await _procesarVenta(
+                                tipoPago: 'Efectivo',
+                                cambio: cambio,
+                                cliente: 'Público General',
+                              );
+                            },
                       child: const Text(
                         'Cobrar',
                         style: TextStyle(
@@ -713,26 +770,28 @@ class _VentasScreenState extends State<VentasScreen> {
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  onPressed: () {
-                    final String nombreCliente =
-                        _clienteFiadoController.text.trim();
+                  onPressed: _procesandoVenta
+                      ? null
+                      : () async {
+                          final String nombreCliente =
+                              _clienteFiadoController.text.trim();
 
-                    if (nombreCliente.isEmpty) {
-                      _mostrarSnackBar(
-                        'Indica el nombre del cliente que fiará.',
-                        color: Colors.orange,
-                      );
-                      return;
-                    }
+                          if (nombreCliente.isEmpty) {
+                            _mostrarSnackBar(
+                              'Indica el nombre del cliente que fiará.',
+                              color: Colors.orange,
+                            );
+                            return;
+                          }
 
-                    Navigator.pop(context);
+                          Navigator.pop(context);
 
-                    _procesarVenta(
-                      tipoPago: 'Fiado',
-                      cambio: 0.0,
-                      cliente: nombreCliente,
-                    );
-                  },
+                          await _procesarVenta(
+                            tipoPago: 'Fiado',
+                            cambio: 0.0,
+                            cliente: nombreCliente,
+                          );
+                        },
                   icon: const Icon(
                     Icons.bookmark_added_outlined,
                   ),
@@ -752,52 +811,45 @@ class _VentasScreenState extends State<VentasScreen> {
     );
   }
 
-  // --- REGISTRO DE VENTA Y DESCUENTO DE STOCK ---
-  void _procesarVenta({
+  // --- REGISTRO DE VENTA Y DESCUENTO DE STOCK VÍA API ---
+  Future<void> _procesarVenta({
     required String tipoPago,
     required double cambio,
     required String cliente,
-  }) {
+  }) async {
     final DateTime ahora = DateTime.now();
 
-    final Map<String, dynamic> registroVenta = {
-      'fecha': ahora,
-      'fechaIso': ahora.toIso8601String(),
-      'total': _totalVenta,
-      'tipoPago': tipoPago,
-      'cliente': cliente,
-      'items': List<Map<String, dynamic>>.from(
-        _itemsTicket,
-      ),
-    };
+    setState(() {
+      _procesandoVenta = true;
+    });
 
-    MockDbService.registrarVenta(registroVenta);
-
+    // Descuenta el stock de cada producto vendido directamente en el backend.
     for (final item in _itemsTicket) {
-      final int index = MockDbService.productos.indexWhere(
-        (producto) {
-          return producto['_id'].toString() == item['id'].toString();
-        },
+      final dynamic cantidadVendida = item['cantidad'];
+      final num cantidad = cantidadVendida is num ? cantidadVendida : 1;
+
+      final bool exito = await _apiService.venderProducto(
+        item['id'].toString(),
+        cantidad,
       );
 
-      if (index != -1) {
-        final double stockActual = double.tryParse(
-              MockDbService.productos[index]['stock']?.toString() ?? '0',
-            ) ??
-            0.0;
-
-        final dynamic cantidadVendida = item['cantidad'];
-
-        final double descuento =
-            cantidadVendida is num ? cantidadVendida.toDouble() : 1.0;
-
-        MockDbService.productos[index]['stock'] =
-            (stockActual - descuento).clamp(
-          0.0,
-          999999.0,
+      if (!exito) {
+        debugPrint(
+          '⚠️ No se pudo descontar el stock de "${item['nombre']}" en el servidor.',
         );
       }
     }
+
+    // Refresca la lista local de productos para reflejar el nuevo stock.
+    await _cargarProductos();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _procesandoVenta = false;
+    });
 
     _mostrarTicketYFinalizar(
       tipoPago: tipoPago,
@@ -1108,6 +1160,22 @@ class _VentasScreenState extends State<VentasScreen> {
             fontWeight: FontWeight.w900,
           ),
         ),
+        actions: [
+          IconButton(
+            icon: _cargandoProductos
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: buttonColor,
+                    ),
+                  )
+                : const Icon(Icons.refresh_rounded, color: headingColor),
+            tooltip: 'Recargar productos',
+            onPressed: _cargandoProductos ? null : _cargarProductos,
+          ),
+        ],
       ),
       body: SafeArea(
         child: Padding(
@@ -1421,14 +1489,26 @@ class _VentasScreenState extends State<VentasScreen> {
                       borderRadius: BorderRadius.circular(18),
                     ),
                   ),
-                  onPressed:
-                      _itemsTicket.isEmpty ? null : _mostrarOpcionesCobro,
-                  icon: const Icon(
-                    Icons.payments_rounded,
-                  ),
-                  label: const Text(
-                    'COBRAR / FINALIZAR VENTA',
-                    style: TextStyle(
+                  onPressed: (_itemsTicket.isEmpty || _procesandoVenta)
+                      ? null
+                      : _mostrarOpcionesCobro,
+                  icon: _procesandoVenta
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.payments_rounded,
+                        ),
+                  label: Text(
+                    _procesandoVenta
+                        ? 'PROCESANDO...'
+                        : 'COBRAR / FINALIZAR VENTA',
+                    style: const TextStyle(
                       fontWeight: FontWeight.w900,
                     ),
                   ),

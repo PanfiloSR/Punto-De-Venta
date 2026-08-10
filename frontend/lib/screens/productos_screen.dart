@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../services/mock_db_service.dart';
+import '../services/api_service.dart';
 import '../services/scanner_screen.dart';
 
 class ProductosScreen extends StatefulWidget {
@@ -22,6 +22,10 @@ class _ProductosScreenState extends State<ProductosScreen> {
   static const Color iconColor = Color(0xFFA5A5A5);
   static const Color backgroundColor = Colors.white;
 
+  static const List<String> unidadesValidas = ['pza', 'kg', 'gr', 'lt'];
+
+  final ApiService _apiService = ApiService();
+
   List<dynamic> _productos = [];
   List<dynamic> _proveedores = [];
   bool _isLoading = true;
@@ -33,13 +37,26 @@ class _ProductosScreenState extends State<ProductosScreen> {
     _cargarProveedores();
   }
 
-  void _cargarProductos() {
+  // Los campos Decimal128 de Mongo (sale_price, purchase_price, stock,
+  // min_stock) pueden llegar como número plano, string, o como
+  // {"$numberDecimal": "12"} dependiendo de la versión de mongoose/bson.
+  // Este helper cubre los 3 casos.
+  double _numeroSeguro(dynamic valor) {
+    if (valor == null) return 0.0;
+    if (valor is num) return valor.toDouble();
+    if (valor is Map && valor.containsKey('\$numberDecimal')) {
+      return double.tryParse(valor['\$numberDecimal'].toString()) ?? 0.0;
+    }
+    return double.tryParse(valor.toString()) ?? 0.0;
+  }
+
+  void _cargarProductos() async {
     setState(() {
       _isLoading = true;
     });
 
     try {
-      final datos = MockDbService.obtenerProductos();
+      final datos = await _apiService.obtenerProductos();
 
       setState(() {
         _productos = List.from(datos);
@@ -63,8 +80,8 @@ class _ProductosScreenState extends State<ProductosScreen> {
     }
   }
 
-  void _cargarProveedores() {
-    final datos = MockDbService.obtenerProveedores();
+  void _cargarProveedores() async {
+    final datos = await _apiService.obtenerProveedores();
 
     if (mounted) {
       setState(() {
@@ -85,6 +102,10 @@ class _ProductosScreenState extends State<ProductosScreen> {
     }
 
     return provider.toString();
+  }
+
+  bool _esFraccionadoPorUnidad(String unidad) {
+    return unidad == 'kg' || unidad == 'gr' || unidad == 'lt';
   }
 
   String _generarCodigoInterno13() {
@@ -116,23 +137,19 @@ class _ProductosScreenState extends State<ProductosScreen> {
     );
 
     final TextEditingController purchasePriceController = TextEditingController(
-      text: esEditar ? producto['purchase_price']?.toString() ?? '' : '',
+      text: esEditar ? _numeroSeguro(producto['purchase_price']).toString() : '',
     );
 
     final TextEditingController salePriceController = TextEditingController(
-      text: esEditar ? producto['sale_price']?.toString() ?? '' : '',
+      text: esEditar ? _numeroSeguro(producto['sale_price']).toString() : '',
     );
 
     final TextEditingController stockController = TextEditingController(
-      text: esEditar ? producto['stock']?.toString() ?? '' : '',
+      text: esEditar ? _numeroSeguro(producto['stock']).toString() : '',
     );
 
     final TextEditingController minStockController = TextEditingController(
-      text: esEditar ? producto['min_stock']?.toString() ?? '5' : '5',
-    );
-
-    final TextEditingController unitController = TextEditingController(
-      text: esEditar ? producto['unit']?.toString() ?? 'pza' : 'pza',
+      text: esEditar ? _numeroSeguro(producto['min_stock']).toString() : '5',
     );
 
     final TextEditingController barCodeController = TextEditingController(
@@ -142,7 +159,13 @@ class _ProductosScreenState extends State<ProductosScreen> {
     bool isWasteSusceptible =
         esEditar ? producto['is_waste_susceptible'] ?? false : false;
 
-    bool isFractional = esEditar ? producto['is_fractional'] ?? false : false;
+    String unidadSeleccionada = esEditar
+        ? (unidadesValidas.contains(producto['unit']?.toString())
+            ? producto['unit'].toString()
+            : 'pza')
+        : 'pza';
+
+    bool isFractional = _esFraccionadoPorUnidad(unidadSeleccionada);
 
     String? proveedorSeleccionado =
         esEditar ? _extraerProviderId(producto) : null;
@@ -253,18 +276,34 @@ class _ProductosScreenState extends State<ProductosScreen> {
                           );
                         },
                       ),
-                      const SizedBox(height: 10),
-                      _buildOptionCard(
-                        title: '¿Venta fraccionada o a granel?',
-                        subtitle:
-                            'Permite cantidades decimales en kg o litros.',
-                        icon: Icons.scale_outlined,
-                        value: isFractional,
-                        onChanged: (bool? value) {
-                          setDialogState(() {
-                            isFractional = value ?? false;
-                          });
-                        },
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: containerColor,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.info_outline, color: buttonColor, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isFractional
+                                    ? 'Este producto admite kilos/litros con decimales (según la unidad elegida abajo).'
+                                    : 'Este producto se vende por pieza, en cantidades enteras.',
+                                style: const TextStyle(
+                                  color: subtitleColor,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 20),
                       const Text(
@@ -356,12 +395,13 @@ class _ProductosScreenState extends State<ProductosScreen> {
                           Expanded(
                             child: _buildField(
                               controller: stockController,
-                              label: 'Stock inicial*',
+                              label: isFractional
+                                  ? 'Stock inicial* ($unidadSeleccionada)'
+                                  : 'Stock inicial* (piezas)',
                               hint: '0',
                               icon: Icons.numbers_outlined,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                decimal: true,
+                              keyboardType: TextInputType.numberWithOptions(
+                                decimal: isFractional,
                               ),
                             ),
                           ),
@@ -372,20 +412,40 @@ class _ProductosScreenState extends State<ProductosScreen> {
                               label: 'Stock mínimo',
                               hint: '5',
                               icon: Icons.notification_important_outlined,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                decimal: true,
+                              keyboardType: TextInputType.numberWithOptions(
+                                decimal: isFractional,
                               ),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
-                      _buildField(
-                        controller: unitController,
-                        label: 'Unidad de medida',
-                        hint: 'pza, kg, lt, gr',
-                        icon: Icons.straighten_outlined,
+                      DropdownButtonFormField<String>(
+                        initialValue: unidadSeleccionada,
+                        decoration: _inputDecoration(
+                          label: 'Unidad de medida*',
+                          hint: 'Selecciona una unidad',
+                          icon: Icons.straighten_outlined,
+                        ),
+                        items: unidadesValidas.map((String unidad) {
+                          final etiquetas = {
+                            'pza': 'Pieza (pza)',
+                            'kg': 'Kilogramo (kg)',
+                            'gr': 'Gramo (gr)',
+                            'lt': 'Litro (lt)',
+                          };
+                          return DropdownMenuItem<String>(
+                            value: unidad,
+                            child: Text(etiquetas[unidad] ?? unidad),
+                          );
+                        }).toList(),
+                        onChanged: (String? value) {
+                          if (value == null) return;
+                          setDialogState(() {
+                            unidadSeleccionada = value;
+                            isFractional = _esFraccionadoPorUnidad(value);
+                          });
+                        },
                       ),
                       const SizedBox(height: 20),
                       const Text(
@@ -520,7 +580,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
                       vertical: 13,
                     ),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
                     if (nameController.text.trim().isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -559,9 +619,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
                             minStockController.text,
                           ) ??
                           0.0,
-                      'unit': unitController.text.trim().isEmpty
-                          ? 'pza'
-                          : unitController.text.trim(),
+                      'unit': unidadSeleccionada,
                       'is_waste_susceptible': isWasteSusceptible,
                       'is_fractional': isFractional,
                     };
@@ -571,41 +629,39 @@ class _ProductosScreenState extends State<ProductosScreen> {
                       datosProducto['provider_id'] = proveedorSeleccionado;
                     }
 
+                    bool exito;
                     if (esEditar) {
-                      final int index = MockDbService.productos.indexWhere(
-                        (dynamic item) {
-                          return item['_id'].toString() ==
-                              producto['_id'].toString();
-                        },
-                      );
-
-                      if (index != -1) {
-                        datosProducto['_id'] = producto['_id'];
-                        datosProducto['createdAt'] = producto['createdAt'];
-                        datosProducto['updatedAt'] =
-                            DateTime.now().toIso8601String();
-
-                        MockDbService.productos[index] = datosProducto;
-                      }
-                    } else {
-                      MockDbService.agregarProducto(
+                      exito = await _apiService.actualizarProducto(
+                        producto['_id'].toString(),
                         datosProducto,
                       );
+                    } else {
+                      exito = await _apiService.crearProducto(datosProducto);
                     }
 
                     if (mounted) {
-                      Navigator.pop(dialogContext);
-                      _cargarProductos();
+                      if (exito) {
+                        Navigator.pop(dialogContext);
+                        _cargarProductos();
 
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            esEditar
-                                ? '¡Producto actualizado!'
-                                : '¡Producto guardado exitosamente!',
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              esEditar
+                                  ? '¡Producto actualizado!'
+                                  : '¡Producto guardado exitosamente!',
+                            ),
                           ),
-                        ),
-                      );
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Error al guardar en el backend (revisa la consola de Flutter para el detalle)',
+                            ),
+                          ),
+                        );
+                      }
                     }
                   },
                   child: const Text(
@@ -777,23 +833,31 @@ class _ProductosScreenState extends State<ProductosScreen> {
     );
   }
 
-  void _eliminarProducto(String id) {
-    MockDbService.productos.removeWhere(
-      (dynamic item) {
-        return item['_id'].toString() == id;
-      },
-    );
+  void _eliminarProducto(String id) async {
+    bool exito = await _apiService.eliminarProducto(id);
 
-    _cargarProductos();
+    if (exito) {
+      _cargarProductos();
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Producto eliminado del inventario',
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Producto eliminado del inventario',
+            ),
           ),
-        ),
-      );
+        );
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Error al eliminar en el backend (revisa la consola de Flutter)',
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -887,20 +951,9 @@ class _ProductosScreenState extends State<ProductosScreen> {
                     final String unidad =
                         (producto['unit'] ?? 'pza').toString();
 
-                    final double stock = double.tryParse(
-                          producto['stock']?.toString() ?? '0',
-                        ) ??
-                        0.0;
-
-                    final double precioVenta = double.tryParse(
-                          producto['sale_price']?.toString() ?? '0',
-                        ) ??
-                        0.0;
-
-                    final double stockMinimo = double.tryParse(
-                          producto['min_stock']?.toString() ?? '0',
-                        ) ??
-                        0.0;
+                    final double stock = _numeroSeguro(producto['stock']);
+                    final double precioVenta = _numeroSeguro(producto['sale_price']);
+                    final double stockMinimo = _numeroSeguro(producto['min_stock']);
 
                     final bool stockBajo = stock <= stockMinimo;
 

@@ -4,7 +4,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// Maneja la base de datos local SQLite (soporte Offline-First).
-/// Guarda espejo de productos y una cola de operaciones pendientes de sync.
+/// Guarda espejo de productos y proveedores, más una cola de
+/// operaciones pendientes de sincronizar.
 class LocalDb {
   static final LocalDb _instance = LocalDb._internal();
   factory LocalDb() => _instance;
@@ -24,57 +25,86 @@ class LocalDb {
 
     return openDatabase(
       path,
-      version: 2, // ⬅️ subimos versión por el cambio de stock a REAL
+      version: 5, // Se agregó la tabla de proveedores
       onCreate: (db, version) async {
         await _crearTablas(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          // SQLite no soporta ALTER COLUMN, así que recreamos la tabla
-          // conservando los datos existentes.
-          await db.execute('ALTER TABLE products RENAME TO products_old');
-          await _crearTablas(db, soloProducts: true);
-          await db.execute('''
-            INSERT INTO products (remote_id, name, brand, description, sale_price, purchase_price, stock, image_url, synced)
-            SELECT remote_id, name, brand, description, sale_price, purchase_price, stock, image_url, synced
-            FROM products_old
-          ''');
-          await db.execute('DROP TABLE products_old');
-        }
+        // Es solo caché local (Mongo es la fuente de verdad), así que en vez
+        // de migrar columna por columna entre versiones intermedias,
+        // recreamos limpio y la próxima sincronización repuebla todo.
+        await db.execute('DROP TABLE IF EXISTS products');
+        await db.execute('DROP TABLE IF EXISTS providers');
+        await db.execute('DROP TABLE IF EXISTS sync_queue');
+        await _crearTablas(db);
       },
     );
   }
 
-  Future<void> _crearTablas(Database db, {bool soloProducts = false}) async {
+  Future<void> _crearTablas(Database db) async {
     await db.execute('''
       CREATE TABLE products (
         remote_id TEXT,
         name TEXT NOT NULL,
         brand TEXT,
         description TEXT,
+        bar_code TEXT,
         sale_price REAL DEFAULT 0,
         purchase_price REAL DEFAULT 0,
         stock REAL DEFAULT 0,
-        image_url TEXT,
+        min_stock REAL DEFAULT 0,
+        unit TEXT DEFAULT 'pza',
+        is_waste_susceptible INTEGER DEFAULT 0,
+        is_fractional INTEGER DEFAULT 0,
+        provider_id TEXT,
         synced INTEGER DEFAULT 1,
         PRIMARY KEY (remote_id)
       )
     ''');
 
-    if (!soloProducts) {
-      await db.execute('''
-        CREATE TABLE sync_queue (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          entity TEXT NOT NULL,
-          action TEXT NOT NULL,
-          payload TEXT NOT NULL,
-          created_at TEXT NOT NULL
-        )
-      ''');
-    }
+    await db.execute('''
+      CREATE TABLE providers (
+        remote_id TEXT,
+        name TEXT NOT NULL,
+        contact_name TEXT,
+        email TEXT,
+        phone TEXT,
+        synced INTEGER DEFAULT 1,
+        PRIMARY KEY (remote_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE sync_queue (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity TEXT NOT NULL,
+        action TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
   }
 
   // --- Productos: lectura/escritura local ---
+
+  // Extrae el _id del proveedor sin importar si Mongo lo devolvió
+  // poblado (objeto {_id, name, ...}) o crudo (string)
+  String? _extraerProviderId(dynamic providerId) {
+    if (providerId == null) return null;
+    if (providerId is Map) return providerId['_id']?.toString();
+    return providerId.toString();
+  }
+
+  // Mongo devuelve Decimal128 como {"$numberDecimal": "18.5"} en JSON puro,
+  // o como número directo si Dio ya lo parseó. Este helper cubre ambos casos.
+  double _extraerNumero(dynamic valor) {
+    if (valor == null) return 0.0;
+    if (valor is num) return valor.toDouble();
+    if (valor is Map && valor.containsKey('\$numberDecimal')) {
+      return double.tryParse(valor['\$numberDecimal'].toString()) ?? 0.0;
+    }
+    return double.tryParse(valor.toString()) ?? 0.0;
+  }
 
   Future<void> upsertProducts(List<Map<String, dynamic>> products) async {
     final db = await database;
@@ -87,10 +117,15 @@ class LocalDb {
           'name': p['name'],
           'brand': p['brand'],
           'description': p['description'],
-          'sale_price': p['sale_price'],
-          'purchase_price': p['purchase_price'],
-          'stock': p['stock'],
-          'image_url': p['image_url'],
+          'bar_code': p['bar_code'],
+          'sale_price': _extraerNumero(p['sale_price']),
+          'purchase_price': _extraerNumero(p['purchase_price']),
+          'stock': _extraerNumero(p['stock']),
+          'min_stock': _extraerNumero(p['min_stock']),
+          'unit': p['unit'] ?? 'pza',
+          'is_waste_susceptible': (p['is_waste_susceptible'] == true) ? 1 : 0,
+          'is_fractional': (p['is_fractional'] == true) ? 1 : 0,
+          'provider_id': _extraerProviderId(p['provider_id']),
           'synced': 1,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -104,7 +139,34 @@ class LocalDb {
     return db.query('products');
   }
 
-  // --- Cola de sincronización ---
+  // --- Proveedores: lectura/escritura local ---
+
+  Future<void> upsertProviders(List<dynamic> providers) async {
+    final db = await database;
+    final batch = db.batch();
+    for (final p in providers) {
+      batch.insert(
+        'providers',
+        {
+          'remote_id': p['_id'] ?? p['remote_id'],
+          'name': p['name'],
+          'contact_name': p['contact_name'],
+          'email': p['email'],
+          'phone': p['phone'],
+          'synced': 1,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<List<Map<String, dynamic>>> getLocalProviders() async {
+    final db = await database;
+    return db.query('providers');
+  }
+
+  // --- Cola de sincronización (compartida entre productos y proveedores) ---
 
   Future<void> enqueue(String entity, String action, String jsonPayload) async {
     final db = await database;

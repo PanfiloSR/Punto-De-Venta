@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../services/mock_db_service.dart';
+import '../services/api_service.dart';
 
 class ProveedoresScreen extends StatefulWidget {
   const ProveedoresScreen({super.key});
@@ -19,6 +19,8 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
   static const Color subtitleColor = Color(0xFF687A90);
   static const Color backgroundColor = Colors.white;
 
+  final ApiService _apiService = ApiService();
+
   List<dynamic> _proveedores = [];
   bool _isLoading = true;
 
@@ -28,13 +30,13 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
     _cargarProveedores();
   }
 
-  void _cargarProveedores() {
+  void _cargarProveedores() async {
     setState(() {
       _isLoading = true;
     });
 
     try {
-      final datos = MockDbService.obtenerProveedores();
+      final datos = await _apiService.obtenerProveedores();
 
       setState(() {
         _proveedores = List.from(datos);
@@ -192,7 +194,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                         LengthLimitingTextInputFormatter(10),
                       ],
                       decoration: _decoracionCampo(
-                        label: 'Teléfono',
+                        label: 'Teléfono (opcional si dejas correo)',
                         hint: '10 dígitos',
                         icon: Icons.phone_outlined,
                       ),
@@ -202,7 +204,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                       controller: emailController,
                       keyboardType: TextInputType.emailAddress,
                       decoration: _decoracionCampo(
-                        label: 'Correo electrónico',
+                        label: 'Correo (opcional si dejas teléfono)',
                         hint: 'correo@ejemplo.com',
                         icon: Icons.email_outlined,
                       ),
@@ -235,7 +237,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                       vertical: 13,
                     ),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
                     final String nombre = nameController.text.trim();
                     final String telefono = phoneController.text.trim();
                     final String email = emailController.text.trim();
@@ -283,39 +285,39 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                       'email': email,
                     };
 
+                    bool exito;
                     if (esEditar) {
-                      final int index = MockDbService.proveedores.indexWhere(
-                        (p) {
-                          return p['_id'].toString() ==
-                              proveedor['_id'].toString();
-                        },
-                      );
-
-                      if (index != -1) {
-                        datosProveedor['_id'] = proveedor['_id'];
-                        datosProveedor['createdAt'] = proveedor['createdAt'];
-
-                        MockDbService.proveedores[index] = datosProveedor;
-                      }
-                    } else {
-                      MockDbService.agregarProveedor(
+                      exito = await _apiService.actualizarProveedor(
+                        proveedor['_id'].toString(),
                         datosProveedor,
                       );
+                    } else {
+                      exito = await _apiService.crearProveedor(datosProveedor);
                     }
 
                     if (mounted) {
-                      Navigator.pop(context);
-                      _cargarProveedores();
+                      if (exito) {
+                        Navigator.pop(context);
+                        _cargarProveedores();
 
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            esEditar
-                                ? '¡Proveedor actualizado!'
-                                : '¡Proveedor registrado con éxito!',
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              esEditar
+                                  ? '¡Proveedor actualizado!'
+                                  : '¡Proveedor registrado con éxito!',
+                            ),
                           ),
-                        ),
-                      );
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Error al guardar en el backend (revisa la consola de Flutter)',
+                            ),
+                          ),
+                        );
+                      }
                     }
                   },
                   child: const Text(
@@ -392,19 +394,27 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
     );
   }
 
-  void _eliminarProveedor(String id) {
-    MockDbService.proveedores.removeWhere(
-      (p) => p['_id'].toString() == id,
-    );
+  void _eliminarProveedor(String id) async {
+    bool exito = await _apiService.eliminarProveedor(id);
 
-    _cargarProveedores();
+    if (exito) {
+      _cargarProveedores();
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Proveedor eliminado'),
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Proveedor eliminado'),
+          ),
+        );
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Error al eliminar en el backend'),
+          ),
+        );
+      }
     }
   }
 

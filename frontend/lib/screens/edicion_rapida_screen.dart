@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../services/mock_db_service.dart';
+import '../services/api_service.dart';
 import '../services/scanner_screen.dart';
 
 class EdicionRapidaScreen extends StatefulWidget {
@@ -20,8 +20,9 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
   static const Color iconColor = Color(0xFFA5A5A5);
   static const Color backgroundColor = Colors.white;
 
-  final TextEditingController _codigoController = TextEditingController();
+  final ApiService _apiService = ApiService();
 
+  final TextEditingController _codigoController = TextEditingController();
   final TextEditingController _stockController = TextEditingController();
 
   Map<String, dynamic>? _productoActual;
@@ -29,7 +30,58 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
   bool _proximoACaducar = false;
   bool _productoEncontrado = false;
 
-  // Búsqueda en los datos mock de MockDbService.
+  // --- Productos cargados desde el backend (ApiService) ---
+  List<Map<String, dynamic>> _productos = [];
+  bool _cargandoProductos = true;
+  bool _guardando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarProductos();
+  }
+
+  @override
+  void dispose() {
+    _codigoController.dispose();
+    _stockController.dispose();
+    super.dispose();
+  }
+
+  /// Helper para manejar Decimal128 de Mongoose/BSON ({"$numberDecimal": "12"})
+  /// así como num, String o nulls convencionales.
+  double parseDecimal(dynamic value) {
+    if (value == null) return 0.0;
+
+    // Caso: BSON Decimal128 de MongoDB -> {"$numberDecimal": "12.50"}
+    if (value is Map && value.containsKey('\$numberDecimal')) {
+      return double.tryParse(value['\$numberDecimal'].toString()) ?? 0.0;
+    }
+
+    if (value is num) return value.toDouble();
+
+    return double.tryParse(value.toString()) ?? 0.0;
+  }
+
+  // --- CARGA DE PRODUCTOS DESDE EL BACKEND ---
+  Future<void> _cargarProductos() async {
+    setState(() {
+      _cargandoProductos = true;
+    });
+
+    final List<dynamic> productos = await _apiService.obtenerProductos();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _productos = List<Map<String, dynamic>>.from(productos);
+      _cargandoProductos = false;
+    });
+  }
+
+  // Búsqueda dentro de los productos ya cargados desde el backend.
   void _buscarYCargarProducto(String codigo) {
     final String codigoLimpio = codigo.trim();
 
@@ -39,17 +91,33 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
 
     _codigoController.text = codigoLimpio;
 
-    final Map<String, dynamic>? producto =
-        MockDbService.obtenerProductoPorCodigo(
-      codigoLimpio,
-    );
+    if (_cargandoProductos) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('⏳ Aún se están cargando los productos.'),
+          backgroundColor: Colors.orange,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    Map<String, dynamic>? producto;
+    for (final p in _productos) {
+      if (p['bar_code']?.toString() == codigoLimpio) {
+        producto = p;
+        break;
+      }
+    }
 
     if (producto != null) {
+      final double stockParsed = parseDecimal(producto['stock']);
+
       setState(() {
         _productoActual = producto;
         _productoEncontrado = true;
-        _nombreProducto = producto['name'] ?? 'Producto Sin Nombre';
-        _stockController.text = (producto['stock'] ?? '0').toString();
+        _nombreProducto = producto!['name'] ?? 'Producto Sin Nombre';
+        _stockController.text = stockParsed.toString();
         _proximoACaducar = producto['proximoACaducar'] == true;
       });
     } else {
@@ -77,8 +145,8 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
     }
   }
 
-  // Guardar únicamente stock y alerta de caducidad.
-  void _guardarCambios() {
+  // Guardar stock y alerta de caducidad directamente en el backend.
+  Future<void> _guardarCambios() async {
     if (_productoActual == null) {
       return;
     }
@@ -103,16 +171,37 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
       return;
     }
 
-    final int index = MockDbService.productos.indexWhere(
-      (Map<String, dynamic> producto) {
-        return producto['_id'].toString() == _productoActual!['_id'].toString();
-      },
-    );
+    final String id = _productoActual!['_id'].toString();
 
-    if (index != -1) {
-      MockDbService.productos[index]['stock'] = nuevoStock;
+    setState(() {
+      _guardando = true;
+    });
 
-      MockDbService.productos[index]['proximoACaducar'] = _proximoACaducar;
+    final bool exito = await _apiService.actualizarProducto(id, {
+      'stock': nuevoStock,
+      'proximoACaducar': _proximoACaducar,
+    });
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _guardando = false;
+    });
+
+    if (exito) {
+      // Refleja el cambio en la lista local para no tener que recargar todo.
+      final int index = _productos.indexWhere(
+        (Map<String, dynamic> producto) {
+          return producto['_id'].toString() == id;
+        },
+      );
+
+      if (index != -1) {
+        _productos[index]['stock'] = nuevoStock;
+        _productos[index]['proximoACaducar'] = _proximoACaducar;
+      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -120,6 +209,19 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
             '✅ Cambios guardados correctamente',
           ),
           backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            '❌ No se pudieron guardar los cambios. Revisa tu conexión.',
+          ),
+          backgroundColor: Colors.red,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -200,6 +302,22 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
             fontWeight: FontWeight.w900,
           ),
         ),
+        actions: [
+          IconButton(
+            icon: _cargandoProductos
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: buttonColor,
+                    ),
+                  )
+                : const Icon(Icons.refresh_rounded, color: headingColor),
+            tooltip: 'Recargar productos',
+            onPressed: _cargandoProductos ? null : _cargarProductos,
+          ),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -271,7 +389,7 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Probar códigos mock',
+                      'Probar códigos',
                       style: TextStyle(
                         color: headingColor,
                         fontSize: 14,
@@ -283,54 +401,24 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        ActionChip(
-                          label: const Text(
-                            '750100000001',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                        for (final codigo in _productos
+                            .take(3)
+                            .map((p) => p['bar_code']?.toString())
+                            .whereType<String>())
+                          ActionChip(
+                            label: Text(
+                              codigo,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
+                            backgroundColor: containerColor,
+                            side: BorderSide.none,
+                            onPressed: () {
+                              _buscarYCargarProducto(codigo);
+                            },
                           ),
-                          backgroundColor: containerColor,
-                          side: BorderSide.none,
-                          onPressed: () {
-                            _buscarYCargarProducto(
-                              '750100000001',
-                            );
-                          },
-                        ),
-                        ActionChip(
-                          label: const Text(
-                            '750100000002',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          backgroundColor: containerColor,
-                          side: BorderSide.none,
-                          onPressed: () {
-                            _buscarYCargarProducto(
-                              '750100000002',
-                            );
-                          },
-                        ),
-                        ActionChip(
-                          label: const Text(
-                            '123456',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          backgroundColor: containerColor,
-                          side: BorderSide.none,
-                          onPressed: () {
-                            _buscarYCargarProducto(
-                              '123456',
-                            );
-                          },
-                        ),
                       ],
                     ),
                   ],
@@ -345,7 +433,7 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
                     borderRadius: BorderRadius.circular(22),
                     boxShadow: [
                       BoxShadow(
-                        color: headingColor.withOpacity(0.04),
+                        color: headingColor.withValues(alpha: 0.04),
                         blurRadius: 16,
                         offset: const Offset(0, 7),
                       ),
@@ -397,7 +485,7 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
                 const SizedBox(height: 15),
                 TextField(
                   controller: _stockController,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   cursorColor: buttonColor,
                   decoration: _inputDecoration(
                     label: 'Stock actual',
@@ -462,17 +550,27 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: buttonColor,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: buttonColor.withValues(alpha: 0.35),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(18),
                       ),
                     ),
-                    onPressed: _guardarCambios,
-                    icon: const Icon(
-                      Icons.save_outlined,
-                    ),
-                    label: const Text(
-                      'GUARDAR CAMBIOS',
-                      style: TextStyle(
+                    onPressed: _guardando ? null : _guardarCambios,
+                    icon: _guardando
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.save_outlined,
+                          ),
+                    label: Text(
+                      _guardando ? 'GUARDANDO...' : 'GUARDAR CAMBIOS',
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
                       ),
