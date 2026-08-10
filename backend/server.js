@@ -12,6 +12,9 @@ const app = express();
 app.use(express.json());
 app.use(cors());
 
+// Conectar a la base de datos
+connectDB();
+
 app.get('/', (req, res) => {
   res.status(200).json({
     status: "Online",
@@ -24,11 +27,10 @@ app.use('/productos', productosRoutes);
 app.use('/proveedores', proveedoresRoutes);
 app.use('/usuarios', usuariosRoutes);
 
-connectDB();
-
-const PORT = 3000;
+// Usar el puerto dinamico asignado por el servidor de hosting o el 3000 por defecto
+const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`=================================================`);
-  console.log(`Servidor API REST activo en: http://localhost:${PORT}`);
+  console.log(`Servidor API REST activo en el puerto: ${PORT}`);
   console.log(`=================================================`);
 });
