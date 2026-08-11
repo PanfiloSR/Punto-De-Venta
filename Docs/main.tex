@@ -206,7 +206,7 @@ B1 & Acceso y Seguridad & Permite el inicio de sesión, el bloqueo temporal de p
 \addlinespace
 B2 & Cobro en Mostrador & Interfaz principal optimizada para captura con teclado o lector de código de barras, ajuste de cantidades, cobro en efectivo/transferencia y cálculo de cambio. \\
 \addlinespace
-B3 & Inventarios y Catálogo Lean & Alta express mediante escaneo de código comercial o autogeneración de código interno numérico de 6 dígitos para productos a granel/sin código. \\
+B3 & Inventarios y Catálogo Lean & Alta express mediante escaneo de código comercial o autogeneración de código interno numérico para productos a granel/sin código. \\
 \addlinespace
 B4 & Alertas de Stock y Caducidad & Panel visual de aviso de mercancía baja en inventario y productos próximos a vencer, para priorizar su exhibición o registrar consumo familiar/merma. \\
 \addlinespace
@@ -235,7 +235,7 @@ B8 & Reportes y Exportación & Resumen ejecutivo de ventas diarias, productos m�
 
 \subsubsection{Módulo de Registro de Productos}
 \begin{itemize}
-  \item Código Interno de 6 dígitos (Autogenerado o Manual).
+  \item Código Interno (Autogenerado o Manual).
   \item Código de Barras Comercial (Opcional).
   \item Nombre del Producto y Categoría/Departamento.
   \item Costo de Compra y Precio de Venta.
@@ -277,7 +277,7 @@ B8 & Reportes y Exportación & Resumen ejecutivo de ventas diarias, productos m�
 \endhead
 \bottomrule
 \endfoot
-T1 & El código interno del producto debe contener exactamente 6 dígitos numéricos o corresponder a un código de barras comercial válido. \\
+T1 & El código interno del producto debe contener exactamente de 10 a 13 dígitos numéricos o corresponder a un código de barras comercial válido. \\
 \addlinespace
 T2 & Se prohíbe el registro de códigos de barras o códigos internos duplicados en el catálogo activo. \\
 \addlinespace
@@ -500,6 +500,8 @@ Sensor: Acelerómetro & \texttt{sensors\_plus} (detección de agitación / shake
 \addlinespace
 Comunicación externa & \texttt{url\_launcher} (enlaces directos a WhatsApp) & \verb|^6.3.2| \\
 \addlinespace
+Frontend móvil & Formato de fechas (\texttt{intl}) & \verb|^0.20.3| \\
+\addlinespace
 Frontend móvil (dev) & \texttt{flutter\_lints} & \verb|^3.0.0| \\
 \addlinespace
 Frontend móvil (dev) & \texttt{flutter\_launcher\_icons} & \verb|^0.14.4| \\
@@ -545,7 +547,7 @@ De acuerdo con la arquitectura cliente-servidor orientada a servicios del proyec
 \endhead
 \bottomrule
 \endfoot
-Cliente (móvil) & Flutter / Dart, Firebase Auth (autenticación), Dio y \texttt{http} (consumo de la API REST), SQLite/\texttt{sqflite} (persistencia local offline-first), \texttt{path\_provider} y \texttt{file\_picker} (manejo de archivos), \texttt{workmanager} (sincronización en segundo plano), \texttt{mobile\_scanner} (sensor de cámara), \texttt{geolocator} (sensor GPS), \texttt{sensors\_plus} (sensor de acelerómetro), \texttt{url\_launcher} (integración con WhatsApp), \texttt{flutter\_svg} y \texttt{cupertino\_icons} (recursos gráficos). \\
+Cliente (móvil) & Flutter / Dart, Firebase Auth (autenticación), Dio y \texttt{http} (consumo de la API REST), SQLite/\texttt{sqflite} (persistencia local offline-first), \texttt{path\_provider} y \texttt{file\_picker} (manejo de archivos), \texttt{workmanager} (sincronización en segundo plano), \texttt{mobile\_scanner} (sensor de cámara), \texttt{geolocator} (sensor GPS), \texttt{sensors\_plus} (sensor de acelerómetro), \texttt{url\_launcher} (integración con WhatsApp), \texttt{intl} (formato de fechas), \texttt{flutter\_svg} y \texttt{cupertino\_icons} (recursos gráficos). \\
 \addlinespace
 Servidor (API REST) & Node.js, Express, Mongoose (ODM), CORS, \texttt{dotenv}, \texttt{firebase-admin} (validación de tokens JWT emitidos por Firebase Auth). \\
 \addlinespace
@@ -623,7 +625,7 @@ Para soportar operación sin conexión, el cliente Flutter replica un subconjunt
 Esta sección documenta, con evidencia directa del código fuente, el cumplimiento de los criterios de interfaz gráfica y funcionalidad táctil/sensorial exigidos para la práctica.
 
 \subsection{Botones flotantes}
-El módulo de \textbf{Inventarios} (\texttt{productos\_\allowbreak screen.dart}) y el módulo de \textbf{Proveedores} (\texttt{proveedores\_\allowbreak screen.dart}) implementan un \texttt{FloatingActionButton.extended} con el ícono \texttt{add\_rounded} y la etiqueta ``Agregar'', que enlaza a la pantalla/formulario de alta de un nuevo registro. La navegación de \textit{volver} se resuelve con la flecha automática de \texttt{AppBar} (\texttt{Navigator.pop(context)}) presente en las pantallas secundarias, y la acción de \textit{salir} (cerrar sesión) se implementa como un \texttt{IconButton} con el ícono \texttt{logout\_rounded} en el \texttt{AppBar} del panel principal.
+El Panel Principal (\texttt{main.dart}) implementa un \texttt{FloatingActionButton} expandible tipo \textit{speed dial}: el FAB principal alterna su ícono entre \texttt{menu\_rounded} y \texttt{close\_rounded} para desplegar (o replegar) tres mini-\texttt{FloatingActionButton} satélite. El primero cumple la función de \textit{enlace a pantallas}, navegando directamente al módulo de Ventas; el segundo cumple la función de \textit{volver}, y solo se muestra cuando \texttt{Navigator.canPop(context)} confirma que existe una pantalla anterior en el stack de navegación; y el tercero cumple la función de \textit{salir}, cerrando la sesión del usuario y limpiando por completo el stack de navegación.
 
 \subsection{Pantalla táctil}
 La interacción táctil se apoya en controles nativos de Flutter (\texttt{ElevatedButton}, \texttt{IconButton}, \texttt{TextButton}, \texttt{GestureDetector}) distribuidos en los distintos módulos para capturar toques, deslizamientos en listas y confirmaciones de formularios, evitando depender del mouse conforme al requisito RNF-04. Adicionalmente, el gesto de \textbf{agitar el dispositivo} (\texttt{ShakeService}, sobre \texttt{sensors\_plus}) permite saltar directamente a la pantalla de Ventas sin necesidad de tocar la pantalla.
@@ -646,7 +648,7 @@ Las vistas del sistema implementan más de tres tipos de componentes gráficos e
 El sistema integra dos sensores físicos del dispositivo, ambos con pantalla/función dedicada:
 \begin{itemize}
   \item \textbf{Acelerómetro} (\texttt{sensors\_plus}, \texttt{ShakeService}): escucha el flujo \texttt{userAccelerometer\allowbreak EventStream()} y calcula la fuerza-g resultante; al superar un umbral de 15.0 con un \textit{debounce} de 1 segundo, navega automáticamente a la pantalla de Ventas (gesto de ``agitar para vender'').
-  \item \textbf{GPS / geolocalización} (\texttt{geolocator}, \texttt{LocationService}): obtiene la posición satelital del dispositivo y calcula la distancia contra las coordenadas fijas de la tienda, validando si el usuario se encuentra dentro de un radio de 100 metros antes de permitir ciertas operaciones sensibles.
+  \item \textbf{GPS / geolocalización} (\texttt{geolocator}, \texttt{LocationService}): implementado como servicio independiente y verificado (\texttt{verifyStoreLocation()}) que obtiene la posición satelital del dispositivo y calcula la distancia contra coordenadas de referencia de la tienda mediante fórmula de Haversine, con manejo de precisión no confiable y umbral configurable de 100 metros. Actualmente no está enlazado a un flujo de negocio específico en la interfaz, dado que las coordenadas fijas de prueba dificultan la validación en dos ubicaciones distintas (casa/universidad) durante el desarrollo.
   \item \textbf{Cámara} (\texttt{mobile\_scanner}, \texttt{scanner\_screen.dart}): utiliza el sensor de cámara del dispositivo como lector de códigos de barras para la captura ágil de productos en los módulos de Inventario y Ventas.
 \end{itemize}
 
