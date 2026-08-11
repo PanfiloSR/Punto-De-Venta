@@ -13,11 +13,9 @@ class ApiService {
 
   // ⚠️ REEMPLAZA LA IP POR LA QUE CORRESPONDA A TU ENTORNO O NGROK
   String get _baseUrl {
-    if (kIsWeb) {
-      return 'http://localhost:3000';
-    } else {
-      return 'http://192.168.0.15:3000'; // O tu URL de Ngrok
-    }
+    // URL fija de Render — ya no depende de tu red WiFi ni de tu laptop
+    // encendida. Funciona igual en casa, en la escuela, o donde sea.
+    return 'https://puntodeventabackend.onrender.com';
   }
 
   final Dio _dio = Dio(
