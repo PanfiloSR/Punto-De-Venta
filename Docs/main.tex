@@ -1,0 +1,861 @@
+% =====================================================================================
+% PLANTILLA ACADÉMICA APA 7 (SÉPTIMA EDICIÓN) — CONFIGURACIÓN NATIVA EN LaTeX
+% Motor recomendado: pdfLaTeX + Biber. Compilar 2-3 veces para resolver TOC/Bibliografía.
+% =====================================================================================
+\documentclass[12pt,letterpaper]{article}
+
+% --------------------------- ARCHIVO .bib EMBEBIDO ---------------------------
+\usepackage{filecontents} 
+\begin{filecontents*}{referencias.bib}
+@techreport{srs_punto_venta_2026,
+  author      = {{An{\'{o}}nimo}},
+  title       = {Especificaci{\'{o}}n de Requisitos de Software (SRS): Sistema de Punto de Venta para Tienda de Abarrotes},
+  institution = {Universidad Polit{\'{e}}cnica de Pachuca},
+  year        = {2026},
+  type        = {Documento t{\'{e}}cnico de software},
+  address     = {Pachuca, Hidalgo, M{\'{e}}xico}
+}
+\end{filecontents*}
+
+% --------------------------------- CODIFICACIÓN --------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel} 
+
+% ------------------------------ MÁRGENES (1 PULGADA) ---------------------------------
+\usepackage[letterpaper, margin=1in]{geometry}
+
+% ------------------------------ INTERLINEADO DOBLE ------------------------------------
+\usepackage{setspace}
+\setstretch{2.0}
+
+% --------------------------------- TIPOGRAFÍA -----------------------------------------
+\usepackage{times} 
+
+% --------------------------- SANGRÍA Y ALINEACIÓN DE PÁRRAFOS -------------------------
+\usepackage{indentfirst}         
+\usepackage{ragged2e}
+\RaggedRight                        
+\setlength{\parindent}{0.5in}       
+\setlength{\parskip}{0pt}           
+
+% ------------------------------ FIGURAS Y TABLAS (FORMATO APA) ------------------------
+\usepackage{graphicx}
+\usepackage{float} % Fuerza la posición exacta de las figuras con [H]
+\usepackage{booktabs}   
+\usepackage{caption}
+\usepackage{longtable}
+\usepackage{array}
+
+\captionsetup[figure]{
+  font={bf}, labelfont={bf}, textfont={it},
+  justification=centering, singlelinecheck=false,
+  position=top, name=Figura, labelsep=newline
+}
+\captionsetup[table]{
+  font={bf}, labelfont={bf}, textfont={it},
+  justification=centering, singlelinecheck=false,
+  position=top, name=Tabla, labelsep=newline
+}
+
+% Comando para la "Nota." descriptiva al pie de figuras/tablas (alineada a la izquierda)
+\newcommand{\aparnote}[1]{\par\vspace{4pt}\noindent\RaggedRight\textit{Nota.} #1\par}
+
+% ------------------------- ENCABEZADO Y PAGINADO ---------------------------
+\usepackage{fancyhdr}
+\setlength{\headheight}{28pt}
+\pagestyle{fancy}
+\fancyhf{}
+
+% Logo de la Universidad en la esquina superior IZQUIERDA
+\fancyhead[L]{\includegraphics[height=0.8cm]{Logos/LogoUniversidad.png}}
+
+% Número de página y Logo de la Carrera en la esquina superior DERECHA
+\fancyhead[R]{%
+  \thepage \hspace{0.3cm}%
+  \includegraphics[height=0.8cm]{Logos/LogoCarrera.png}%
+}
+\renewcommand{\headrulewidth}{0pt}
+
+% --------------------------- JERARQUÍA DE 5 NIVELES DE TÍTULO APA 7 -------------------
+\usepackage{titlesec}
+\setcounter{secnumdepth}{0}  
+\setcounter{tocdepth}{3}     
+
+% Nivel 1: Centrado, Negrita, Tipo Título
+\titleformat{\section}{\centering\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{0pt}{0pt}
+
+% Nivel 2: Alineado a la izquierda, Negrita Tipo Título
+\titleformat{\subsection}{\flushleft\bfseries}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{0pt}{0pt}
+
+% Nivel 3: Alineado a la izquierda, Negrita Cursiva, Tipo Título
+\titleformat{\subsubsection}{\flushleft\bfseries\itshape}{}{0pt}{}
+\titlespacing*{\subsubsection}{0pt}{0pt}{0pt}
+
+% Nivel 4: Sangrado, Negrita, Tipo Título, con punto final
+\titleformat{\paragraph}[runin]{\bfseries}{}{0pt}{}[.]
+\titlespacing*{\paragraph}{\parindent}{0pt}{1em}
+
+% Nivel 5: Sangrado, Negrita Cursiva, Tipo Título, con punto final
+\titleformat{\subparagraph}[runin]{\bfseries\itshape}{}{0pt}{}[.]
+\titlespacing*{\subparagraph}{\parindent}{0pt}{1em}
+
+% --------------------------------- BIBLIOGRAFÍA APA 7 ----------------------------------
+\usepackage{csquotes}
+\usepackage[backend=biber, style=apa]{biblatex}
+\addbibresource{referencias.bib} 
+
+% --------------------------------- HIPERVÍNCULOS -----------------
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={SRS: Sistema de Punto de Venta para Tienda de Abarrotes}, 
+  pdfauthor={José Enrique Sánchez Romero}  
+}
+
+% =====================================================================================
+\begin{document}
+
+% =========================== PORTADA ESTUDIANTIL ===========================
+\thispagestyle{empty} 
+
+\noindent
+\begin{minipage}{0.5\textwidth}
+    \flushleft
+    \includegraphics[height=3cm]{Logos/LogoUniversidad.png}
+\end{minipage}%
+\begin{minipage}{0.5\textwidth}
+    \flushright
+    \includegraphics[height=3cm]{Logos/LogoCarrera.png}
+\end{minipage}
+
+\begin{center}
+\vspace*{1.5in}
+
+\textbf{Avance de Proyecto: Punto de Venta}\\
+\vspace{0.3\baselineskip}
+
+José Enrique Sánchez Romero\\
+Brandon Chavarría Ángeles\\
+Universidad Politécnica de Pachuca\\
+Programación Móvil I\\
+Jazmín Rodríguez Flores\\
+22 de julio de 2026
+
+\end{center}
+\newpage
+
+% ============================== ÍNDICES AUTOMATIZADOS =================================
+\tableofcontents
+\newpage
+\listoftables
+\newpage
+\listoffigures
+\newpage
+
+% ============================ CUERPO DEL DOCUMENTO SRS =================================
+
+\section{Introducción}
+Este documento consolida la Especificación de Requisitos de Software (SRS) del Sistema de Punto de Venta para una tienda de abarrotes. El sistema opera bajo un único rol, \textbf{Superadministrador} (dueño o encargado del negocio), y está diseñado para funcionar de manera local y mayoritariamente sin conexión a internet.
+
+\newpage
+\section{Requisitos Funcionales}
+
+\subsection{Rol único y matriz de módulos}
+El sistema operará bajo un único rol: \textbf{Superadministrador (Dueño/Encargado)}. La Tabla 1 resume los módulos de negocio disponibles para este rol.
+
+\begin{table}[h]
+\centering
+\caption{Matriz de módulos y roles}
+\label{tab:matriz-modulos}
+\begin{singlespace}
+\begin{tabular}{p{9cm} p{3cm}}
+\toprule
+\textbf{Módulo} & \textbf{Rol Superadmin} \\
+\midrule
+Autenticación y Bloqueo de Pantalla & Disponible \\
+Ventas en Mostrador y Cobro Express & Disponible \\
+Inventario y Alta Ágil de Productos & Disponible \\
+Control de Caja y Registros de Efectivo & Disponible \\
+Gestión de Fiados (Crédito) y Apartados & Disponible \\
+Reportes Simples y Exportación a Excel & Disponible \\
+\bottomrule
+\end{tabular}
+\end{singlespace}
+\end{table}
+
+\subsection{Descripción de módulos de negocio}
+La Tabla 2 describe la funcionalidad de cada módulo identificado para el sistema.
+
+\begin{singlespace}\small
+\begin{longtable}{p{1.2cm} p{4cm} p{8.2cm}}
+\caption{Descripción de módulos de negocio} \label{tab:modulos-negocio} \\
+\toprule
+\textbf{ID} & \textbf{Nombre del módulo} & \textbf{Descripción funcional} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{c}{\textit{Descripción de módulos de negocio (continuación)}} \\
+\toprule
+\textbf{ID} & \textbf{Nombre del módulo} & \textbf{Descripción funcional} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+B1 & Acceso y Seguridad & Permite el inicio de sesión, el bloqueo temporal de pantalla por inactividad y el cierre de sesión sin perder ventas o capturas pendientes. \\
+\addlinespace
+B2 & Cobro en Mostrador & Interfaz principal optimizada para captura con teclado o lector de código de barras, ajuste de cantidades, cobro en efectivo/transferencia y cálculo de cambio. \\
+\addlinespace
+B3 & Inventarios y Catálogo Lean & Alta express mediante escaneo de código comercial o autogeneración de código interno numérico de 6 dígitos para productos a granel/sin código. \\
+\addlinespace
+B4 & Alertas de Stock y Caducidad & Panel visual de aviso de mercancía baja en inventario y productos próximos a vencer, para priorizar su exhibición o registrar consumo familiar/merma. \\
+\addlinespace
+B5 & Crédito / Fiado & Registro de ventas a crédito vinculadas a un cliente, control de saldo pendiente y registro de abonos parciales. \\
+\addlinespace
+B6 & Apartados & Registro de pedidos por teléfono o en persona, reservando el stock necesario sin descontarlo del físico hasta la entrega y pago final. \\
+\addlinespace
+B7 & Módulo de Caja Chica & Registro de fondo inicial del día, entradas/salidas manuales de efectivo (pago a proveedores, gastos personales) y arqueo/corte final. \\
+\addlinespace
+B8 & Reportes y Exportación & Resumen ejecutivo de ventas diarias, productos más vendidos y exportación directa a Excel/CSV. \\
+\end{longtable}
+\end{singlespace}
+
+\subsection{Detalle de interfaz de usuario por módulo}
+
+\subsubsection{Módulo de Ventas en Mostrador}
+\begin{itemize}
+  \item Campo de entrada de Código de Barras / Código Interno / Nombre.
+  \item Tabla de productos en carrito (Nombre, Precio Unitario, Cantidad, Subtotal).
+  \item Mapeo de Grid de Favoritos / Botones Rápidos (Pan, Hielo, Verduras).
+  \item Selector de Forma de Pago (Efectivo / Transferencia).
+  \item Campo de Efectivo Recibido.
+  \item Visualizador destacado de Cambio a Entregar.
+  \item Botón de Venta en Espera (Suspender) y Botón de Cobrar.
+\end{itemize}
+
+\subsubsection{Módulo de Registro de Productos}
+\begin{itemize}
+  \item Código Interno de 6 dígitos (Autogenerado o Manual).
+  \item Código de Barras Comercial (Opcional).
+  \item Nombre del Producto y Categoría/Departamento.
+  \item Costo de Compra y Precio de Venta.
+  \item Unidad de Venta (Pieza, Kg, Gramo, Litro).
+  \item Check de Producto Perecedero.
+  \item Umbral de Existencia Mínima.
+  \item Stock Inicial.
+\end{itemize}
+
+\subsubsection{Módulo de Crédito (Fiado) y Clientes}
+\begin{itemize}
+  \item Nombre / Apodo del Cliente (Ej. \textit{Doña María - Casa Esquina}).
+  \item Teléfono de Contacto.
+  \item Saldo Deudor Actual.
+  \item Campo de Monto de Abono.
+\end{itemize}
+
+\subsubsection{Módulo de Gestión de Caja}
+\begin{itemize}
+  \item Monto de Fondo Inicial.
+  \item Tipo de Movimiento (Entrada de Efectivo / Salida de Efectivo).
+  \item Monto del Movimiento.
+  \item Concepto / Justificación (Obligatorio).
+\end{itemize}
+
+\subsection{Validaciones técnicas de entrada}
+
+\begin{singlespace}\small
+\begin{longtable}{p{1.4cm} p{11.9cm}}
+\caption{Requisitos técnicos y validaciones de entrada} \label{tab:validaciones-tecnicas} \\
+\toprule
+\textbf{ID} & \textbf{Descripción} \\
+\midrule
+\endfirsthead
+\multicolumn{2}{c}{\textit{Requisitos técnicos y validaciones de entrada (continuación)}} \\
+\toprule
+\textbf{ID} & \textbf{Descripción} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+T1 & El código interno del producto debe contener exactamente 6 dígitos numéricos o corresponder a un código de barras comercial válido. \\
+\addlinespace
+T2 & Se prohíbe el registro de códigos de barras o códigos internos duplicados en el catálogo activo. \\
+\addlinespace
+T3 & El campo ``Nombre del Producto'' no puede ser enviado en blanco. \\
+\addlinespace
+T4 & El precio de venta no debe ser menor al costo de compra sin una confirmación explícita de advertencia. \\
+\addlinespace
+T5 & La captura de cantidades decimales solo se permite en productos con unidades de venta fraccionables (Kg, Gramo, Litro). Para productos por ``Pieza'', se exigen números enteros. \\
+\addlinespace
+T6 & El foco del cursor en la pantalla de ventas debe regresar automáticamente al campo de captura principal tras agregar un producto o finalizar un cobro. \\
+\addlinespace
+T7 & En cobros en efectivo, el monto recibido debe ser mayor o igual al total a pagar. \\
+\end{longtable}
+\end{singlespace}
+
+\subsection{Validaciones funcionales}
+
+\begin{singlespace}\small
+\begin{longtable}{p{1.4cm} p{11.9cm}}
+\caption{Validaciones funcionales} \label{tab:validaciones-funcionales} \\
+\toprule
+\textbf{ID} & \textbf{Descripción} \\
+\midrule
+\endfirsthead
+\multicolumn{2}{c}{\textit{Validaciones funcionales (continuación)}} \\
+\toprule
+\textbf{ID} & \textbf{Descripción} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+F1 & La búsqueda o escaneo de un producto debe responder en menos de 500 milisegundos en la pantalla de cobro. \\
+\addlinespace
+F2 & Si se vuelve a escanear un producto presente en el carrito actual, el sistema debe incrementar la cantidad en la línea existente en lugar de duplicar renglones. \\
+\addlinespace
+F3 & Al confirmar el cobro, el sistema debe descontar automáticamente del inventario físico la cantidad de artículos vendidos. \\
+\addlinespace
+F4 & El registro de un ajuste por ``Consumo Familiar'' o ``Merma'' debe descontar el stock a precio de costo, sin sumarlo a los ingresos de venta fiscal ni generar utilidades registradas. \\
+\addlinespace
+F5 & Convertir una venta a ``Fiado'' disminuye el stock físico de inmediato y crea una Cuenta por Cobrar asociada al cliente. \\
+\addlinespace
+F6 & El registro de un ``Abono'' de un cliente actualiza el saldo deudor e ingresa automáticamente el efectivo cobrado a la caja del día. \\
+\addlinespace
+F7 & Un ``Apartado'' reserva el stock (impidiendo su venta a otros clientes), pero no disminuye la existencia física final hasta la entrega del producto. \\
+\addlinespace
+F8 & El sistema debe calcular un precio de venta sugerido aplicando un margen configurable sobre el costo: 15\% para productos regulares y 20\% para productos con riesgo de merma (perecederos). \\
+\end{longtable}
+\end{singlespace}
+
+\newpage
+\section{Requisitos No Funcionales}
+
+\subsection{Requisitos de interfaces externas}
+
+\subsubsection{Interfaces de usuario}
+Interfaz limpia, con textos claros, botones de alto contraste e importes destacados en fuente grande. Enfocada en navegación mediante teclado (sin obligar al uso del mouse) y diseñada para resoluciones de 1366x768 o superiores.
+
+\subsubsection{Interfaces de hardware}
+Compatibilidad nativa con lectores USB de código de barras (emulación de teclado) y soporte opcional para impresoras térmicas de tickets (58 mm / 80 mm) instaladas en el sistema operativo.
+
+\subsubsection{Interfaces de software}
+Motor de base de datos relacional local incrustado (ej. SQLite) que no requiere servicios de servidores en la nube para la operación diaria de ventas.
+
+\subsubsection{Interfaces de comunicación}
+Generación de enlaces locales directos a WhatsApp (\texttt{wa.me/número?texto=mensaje}) para enviar confirmaciones de apartados al abrir la aplicación en el equipo, sin contratar APIs pagadas.
+
+\subsection{Rendimiento}
+\begin{itemize}
+  \item \textbf{RNF-01}: La búsqueda de un producto por código o nombre debe ejecutarse en menos de 1 segundo para catálogos de hasta 20,000 artículos.
+  \item \textbf{RNF-02}: La finalización de una venta local debe procesarse y quedar guardada en la base de datos en un tiempo no mayor a 2 segundos.
+\end{itemize}
+
+\subsection{Usabilidad y velocidad}
+\begin{itemize}
+  \item \textbf{RNF-04}: La interfaz de ventas debe presentar números de tamaño prominente para el Total a Pagar y el Cambio a Entregar, facilitando su lectura a distancia.
+\end{itemize}
+
+\subsection{Disponibilidad y confiabilidad}
+\begin{itemize}
+  \item \textbf{RNF-05}: El sistema debe funcionar de manera totalmente offline; ninguna interrupción de servicio de internet debe bloquear la venta, registro de caja o fiados.
+  \item \textbf{RNF-06}: Transaccionalidad estricta (ACID): si ocurre un fallo eléctrico durante la venta, la transacción se cancela totalmente sin dejar inventarios o saldos de caja incompletos.
+\end{itemize}
+
+\subsection{Requisitos inversos (lo que el sistema NO debe hacer)}
+\begin{itemize}
+  \item \textbf{IN-01}: El sistema NO deberá exigir la selección de roles o cambios de turno de empleados durante la venta diaria.
+  \item \textbf{IN-02}: El sistema NO deberá forzar la impresión de ticket físico como requisito para cerrar una venta.
+  \item \textbf{IN-03}: El sistema NO deberá depender de servidores externos en la nube para registrar transacciones locales.
+  \item \textbf{IN-04}: El sistema NO deberá permitir la eliminación física o borrado definitivo de registros de ventas guardadas; cualquier corrección se hará mediante cancelaciones explícitas.
+\end{itemize}
+
+\subsection{Restricciones de diseño}
+El sistema debe ser sumamente intuitivo y de bajísima curva de aprendizaje (menos de un mes de capacitación). Debe ejecutarse de manera fluida en computadoras con sistema operativo Windows de uso comercial y pantalla con resolución mínima de 1366x768.
+
+\newpage
+\section{Historias de Usuario}
+
+\subsection{HU-B1: Acceso y Seguridad}
+\textbf{Historia:} Como \textbf{superadministrador del negocio}, quiero iniciar sesión, bloquear temporalmente la pantalla por inactividad y cerrar sesión, \textbf{para} proteger la información del negocio sin perder ventas o capturas pendientes cuando me alejo del equipo.
+
+\textit{Criterios de aceptación:}
+\begin{itemize}
+  \item El bloqueo por inactividad no debe descartar información capturada y no guardada.
+  \item El cierre de sesión no debe interrumpir una venta en curso sin antes advertirlo.
+\end{itemize}
+
+\subsection{HU-B2: Cobro en Mostrador}
+\textbf{Historia:} Como \textbf{superadministrador del negocio}, quiero cobrar en mostrador capturando productos por teclado o lector de código de barras, ajustar cantidades y calcular el cambio automáticamente, \textbf{para} atender a mis clientes de forma ágil sin depender del mouse.
+
+\textit{Criterios de aceptación:}
+\begin{itemize}
+  \item T6: el cursor debe regresar automáticamente al campo de captura tras agregar un producto o finalizar un cobro.
+  \item T7: en pagos en efectivo, el monto recibido debe ser mayor o igual al total a pagar.
+  \item F1: la búsqueda o escaneo de un producto debe responder en menos de 500 ms.
+  \item F2: reescanear un producto ya presente en el carrito incrementa su cantidad en lugar de duplicar el renglón.
+  \item F3: al confirmar el cobro, el sistema descuenta automáticamente el inventario físico vendido.
+\end{itemize}
+
+\subsection{HU-B3: Inventarios y Catálogo Lean}
+\textbf{Historia:} Como \textbf{superadministrador del negocio}, quiero dar de alta productos de forma express, ya sea escaneando su código comercial o generando un código interno de 6 dígitos, \textbf{para} registrar rápidamente mercancía a granel o sin código de barras.
+
+\textit{Criterios de aceptación:}
+\begin{itemize}
+  \item T1: el código interno debe contener exactamente 6 dígitos numéricos, o el producto debe tener un código de barras comercial válido.
+  \item T2: no se permiten códigos de barras o internos duplicados en el catálogo activo.
+  \item T3: el nombre del producto es obligatorio.
+  \item T4: el precio de venta no puede ser menor al costo sin una confirmación explícita.
+  \item T5: solo los productos con unidad fraccionable (Kg, Gramo, Litro) admiten cantidades decimales; los productos por pieza exigen enteros.
+  \item F8: el sistema calcula un precio de venta sugerido aplicando un margen configurable sobre el costo (15\% para productos regulares, 20\% para productos perecederos con riesgo de merma).
+\end{itemize}
+
+\subsection{HU-B4: Alertas de Stock y Caducidad}
+\textbf{Historia:} Como \textbf{superadministrador del negocio}, quiero ver un panel visual de mercancía con existencia baja y productos próximos a vencer, \textbf{para} priorizar su exhibición o registrar oportunamente su consumo familiar o merma.
+
+\textit{Criterios de aceptación:}
+\begin{itemize}
+  \item F4: un ajuste por ``Consumo Familiar'' o ``Merma'' descuenta el stock a precio de costo, sin sumarlo a los ingresos de venta fiscal ni generar utilidades registradas.
+\end{itemize}
+
+\subsection{HU-B5: Crédito / Fiado}
+\textbf{Historia:} Como \textbf{superadministrador del negocio}, quiero registrar ventas a crédito vinculadas a un cliente y llevar el control de sus abonos, \textbf{para} ofrecer fiado a mis clientes de confianza sin perder el control de lo que me deben.
+
+\textit{Criterios de aceptación:}
+\begin{itemize}
+  \item F5: convertir una venta a ``Fiado'' disminuye el stock físico de inmediato y crea una cuenta por cobrar asociada al cliente.
+  \item F6: registrar un abono actualiza el saldo deudor del cliente e ingresa automáticamente el efectivo cobrado a la caja del día.
+\end{itemize}
+
+\subsection{HU-B6: Apartados}
+\textbf{Historia:} Como \textbf{superadministrador del negocio}, quiero registrar pedidos apartados por teléfono o en persona reservando el stock necesario, \textbf{para} garantizar la mercancía a mis clientes sin descontarla del inventario físico hasta que la entreguen y paguen.
+
+\textit{Criterios de aceptación:}
+\begin{itemize}
+  \item F7: un apartado reserva el stock, impidiendo su venta a otros clientes, pero no disminuye la existencia física hasta la entrega del producto.
+\end{itemize}
+
+\subsection{HU-B7: Módulo de Caja Chica}
+\textbf{Historia:} Como \textbf{superadministrador del negocio}, quiero registrar el fondo inicial del día, las entradas y salidas manuales de efectivo y realizar el arqueo final, \textbf{para} mantener un control claro del efectivo disponible en todo momento.
+
+\textit{Criterios de aceptación:}
+\begin{itemize}
+  \item Todo movimiento de efectivo (entrada o salida) requiere un concepto o justificación obligatoria.
+  \item El arqueo final debe reflejar el fondo inicial más los movimientos registrados durante el día.
+\end{itemize}
+
+\subsection{HU-B8: Reportes y Exportación}
+\textbf{Historia:} Como \textbf{superadministrador del negocio}, quiero consultar un resumen ejecutivo de ventas diarias y productos más vendidos, y exportarlo a Excel o CSV, \textbf{para} analizar el desempeño de mi negocio y compartir la información fuera del sistema cuando lo necesite.
+
+\textit{Criterios de aceptación:}
+\begin{itemize}
+  \item El resumen ejecutivo debe incluir, al menos, ventas del día y productos más vendidos.
+  \item La exportación debe generar un archivo Excel o CSV legible fuera del sistema.
+\end{itemize}
+
+\newpage
+\section{Listado de Tecnologías a Utilizar}
+La Tabla 5 resume la pila tecnológica propuesta para el desarrollo del sistema, actualizada con base en las dependencias declaradas actualmente en \texttt{frontend/pubspec.yaml} y \texttt{backend/package.json} del repositorio del proyecto.
+
+\begin{singlespace}\small
+\begin{longtable}{p{3.4cm} p{5cm} p{3.4cm}}
+\caption{Tecnologías y versiones (Arquitectura Offline-First con Sincronización a la Nube)} \label{tab:tecnologias} \\
+\toprule
+\textbf{Capa} & \textbf{Tecnología} & \textbf{Versión} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{c}{\textit{Tecnologías y versiones (continuación)}} \\
+\toprule
+\textbf{Capa} & \textbf{Tecnología} & \textbf{Versión} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Frontend móvil & Flutter / Dart SDK & \verb|>=3.0.0 <4.0.0| \\
+\addlinespace
+Frontend móvil & Íconos (\texttt{cupertino\_icons}) & \verb|^1.0.8| \\
+\addlinespace
+Frontend móvil & Renderizado SVG (\texttt{flutter\_svg}) & \verb|^2.0.10| \\
+\addlinespace
+Autenticación & \texttt{firebase\_core} & \verb|^3.10.0| \\
+\addlinespace
+Autenticación & \texttt{firebase\_auth} (login y emisión del token JWT) & \verb|^5.4.0| \\
+\addlinespace
+Cliente HTTP / Sync & \texttt{dio} (consumo de la API REST) & \verb|^5.4.0| \\
+\addlinespace
+Cliente HTTP & \texttt{http} & \verb|^1.6.0| \\
+\addlinespace
+Base de Datos Local & SQLite (\texttt{sqflite}) — caché offline-first & \verb|^2.3.0| \\
+\addlinespace
+Respaldos y Archivos & \texttt{path\_provider} & \verb|^2.1.0| \\
+\addlinespace
+Respaldos y Archivos & \texttt{file\_picker} & \verb|^8.0.0| \\
+\addlinespace
+Sincronización Background & \texttt{workmanager} & \verb|^0.8.0| \\
+\addlinespace
+Sensor: Cámara / Escaneo & \texttt{mobile\_scanner} (lector de código de barras) & \verb|^7.4.0| \\
+\addlinespace
+Sensor: GPS & \texttt{geolocator} (geolocalización de la tienda) & \verb|^14.0.2| \\
+\addlinespace
+Sensor: Acelerómetro & \texttt{sensors\_plus} (detección de agitación / shake-to-sell) & \verb|^7.1.0| \\
+\addlinespace
+Comunicación externa & \texttt{url\_launcher} (enlaces directos a WhatsApp) & \verb|^6.3.2| \\
+\addlinespace
+Frontend móvil (dev) & \texttt{flutter\_lints} & \verb|^3.0.0| \\
+\addlinespace
+Frontend móvil (dev) & \texttt{flutter\_launcher\_icons} & \verb|^0.14.4| \\
+\addlinespace
+Build Android & Kotlin / Java (\texttt{jvmTarget}) & JVM 17 \\
+\addlinespace
+Build Android & Gradle Wrapper & 8.13 \\
+\addlinespace
+Build Android & Android SDK (\texttt{compileSdk} / \texttt{targetSdk}) & 36 \\
+\addlinespace
+Build Android & Google Services Plugin (Firebase) & \verb|4.4.1| \\
+\addlinespace
+Backend (API REST) & Node.js + Express & \verb|^5.2.1| \\
+\addlinespace
+Backend (API REST) & Mongoose (ODM) & \verb|^9.7.3| \\
+\addlinespace
+Backend (API REST) & CORS (middleware) & \verb|^2.8.6| \\
+\addlinespace
+Backend (API REST) & \texttt{dotenv} (variables de entorno) & \verb|^17.4.2| \\
+\addlinespace
+Backend (Seguridad) & \texttt{firebase-admin} (verificación del token JWT) & \verb|^14.2.0| \\
+\addlinespace
+Base de datos remota & MongoDB (Atlas — Nube) & — \\
+\end{longtable}
+\end{singlespace}
+
+\aparnote{Versiones tomadas directamente de \texttt{pubspec.yaml} (cliente) y \texttt{package.json} (servidor) del repositorio al momento de este corte de documentación; pueden diferir de versiones reportadas en avances previos del proyecto.}
+
+\subsection{Clasificación de Herramientas por Componente}
+De acuerdo con la arquitectura cliente-servidor orientada a servicios del proyecto, la Tabla 6 clasifica las herramientas anteriores según el componente en el que se utilizan.
+
+\begin{singlespace}\small
+\begin{longtable}{p{3cm} p{9.8cm}}
+\caption{Herramientas y tecnologías clasificadas por componente} \label{tab:herramientas-clasificadas} \\
+\toprule
+\textbf{Componente} & \textbf{Herramientas / Tecnologías} \\
+\midrule
+\endfirsthead
+\multicolumn{2}{c}{\textit{Herramientas por componente (continuación)}} \\
+\toprule
+\textbf{Componente} & \textbf{Herramientas / Tecnologías} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Cliente (móvil) & Flutter / Dart, Firebase Auth (autenticación), Dio y \texttt{http} (consumo de la API REST), SQLite/\texttt{sqflite} (persistencia local offline-first), \texttt{path\_provider} y \texttt{file\_picker} (manejo de archivos), \texttt{workmanager} (sincronización en segundo plano), \texttt{mobile\_scanner} (sensor de cámara), \texttt{geolocator} (sensor GPS), \texttt{sensors\_plus} (sensor de acelerómetro), \texttt{url\_launcher} (integración con WhatsApp), \texttt{flutter\_svg} y \texttt{cupertino\_icons} (recursos gráficos). \\
+\addlinespace
+Servidor (API REST) & Node.js, Express, Mongoose (ODM), CORS, \texttt{dotenv}, \texttt{firebase-admin} (validación de tokens JWT emitidos por Firebase Auth). \\
+\addlinespace
+Infraestructura / Base de datos & MongoDB Atlas (base de datos remota en la nube), SQLite local (caché offline en el dispositivo). \\
+\addlinespace
+Control de versiones y entorno & Git / GitHub (repositorio del proyecto), Gradle 8.13 y JVM 17 (build Android), Google Services Plugin (integración Firebase). \\
+\end{longtable}
+\end{singlespace}
+
+\subsection{Control de Versiones}
+El proyecto se administra bajo control de versiones distribuido con \textbf{Git}, alojando el historial de cambios en un repositorio de \textbf{GitHub}. La estructura del repositorio separa explícitamente el código del cliente (\texttt{frontend/}) y del servidor (\texttt{backend/}), cada uno con su propio archivo \texttt{.gitignore} para excluir artefactos de compilación, dependencias descargadas y variables de entorno sensibles (por ejemplo, \texttt{backend/.env}). Esto permite mantener un historial trazable de los avances del proyecto y facilita el trabajo colaborativo entre los integrantes del equipo.
+
+\newpage
+\section{Diseño de Base de Datos}
+El sistema utiliza dos motores de base de datos complementarios, acordes a la arquitectura offline-first: un modelo \textbf{no relacional} (MongoDB Atlas, fuente de verdad remota) y un modelo \textbf{relacional} (SQLite, caché local en el dispositivo).
+
+\subsection{Modelo de entidades no relacional (MongoDB / Mongoose)}
+La Tabla 7 describe las colecciones definidas en \texttt{backend/models} y sus relaciones mediante referencias (\texttt{ObjectId ref}).
+
+\begin{singlespace}\small
+\begin{longtable}{p{2.4cm} p{4.6cm} p{5.4cm}}
+\caption{Colecciones de MongoDB y relaciones} \label{tab:mongo-modelo} \\
+\toprule
+\textbf{Colección} & \textbf{Campos principales} & \textbf{Relación} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{c}{\textit{Colecciones de MongoDB (continuación)}} \\
+\toprule
+\textbf{Colección} & \textbf{Campos principales} & \textbf{Relación} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\texttt{Product} & name, brand, bar\_code, sale\_price, purchase\_price, stock, min\_stock, unit, is\_fractional, is\_waste\_susceptible, expiration\_date & \texttt{provider\_id} $\rightarrow$ \texttt{Provider} \\
+\addlinespace
+\texttt{Provider} & name, contact\_name, email, phone & Referenciada por \texttt{Product} \\
+\addlinespace
+\texttt{User} & name, email, firebase\_uid & \texttt{role\_id} $\rightarrow$ \texttt{Role} \\
+\addlinespace
+\texttt{Role} & name (Superadministrador), permissions & Referenciada por \texttt{User} \\
+\addlinespace
+\texttt{Sale} & user\_id (Firebase UID), cliente, tipoPago, total, items[ ] & \texttt{items} embebe subdocumentos \texttt{SaleItem} \\
+\addlinespace
+\texttt{SaleItem} (embebido) & product\_id, nombre, precio, cantidad & \texttt{product\_id} $\rightarrow$ \texttt{Product} \\
+\end{longtable}
+\end{singlespace}
+
+\subsection{Modelo relacional local (SQLite — caché offline)}
+Para soportar operación sin conexión, el cliente Flutter replica un subconjunto de las entidades en tablas relacionales locales mediante \texttt{sqflite} (clase \texttt{LocalDb}), sincronizadas contra MongoDB mediante una cola de pendientes.
+
+\begin{singlespace}\small
+\begin{longtable}{p{3cm} p{9.8cm}}
+\caption{Tablas SQLite locales} \label{tab:sqlite-modelo} \\
+\toprule
+\textbf{Tabla} & \textbf{Descripción} \\
+\midrule
+\endfirsthead
+\multicolumn{2}{c}{\textit{Tablas SQLite locales (continuación)}} \\
+\toprule
+\textbf{Tabla} & \textbf{Descripción} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\texttt{products} & Espejo local de productos (\texttt{remote\_id} como clave primaria, precios, stock, unidad, bandera \texttt{synced}) usado como respaldo cuando no hay red. \\
+\addlinespace
+\texttt{providers} & Espejo local de proveedores, misma lógica de \texttt{remote\_id} y bandera \texttt{synced}. \\
+\addlinespace
+\texttt{sync\_queue} & Cola de operaciones pendientes (\texttt{entity}, \texttt{action}, \texttt{payload}, \texttt{created\_at}) que \texttt{workmanager} reintenta sincronizar contra la API en segundo plano al recuperar conexión. \\
+\end{longtable}
+\end{singlespace}
+
+\newpage
+\section{Cumplimiento de Requisitos de Interfaz Móvil}
+Esta sección documenta, con evidencia directa del código fuente, el cumplimiento de los criterios de interfaz gráfica y funcionalidad táctil/sensorial exigidos para la práctica.
+
+\subsection{Botones flotantes}
+El módulo de \textbf{Inventarios} (\texttt{productos\_\allowbreak screen.dart}) y el módulo de \textbf{Proveedores} (\texttt{proveedores\_\allowbreak screen.dart}) implementan un \texttt{FloatingActionButton.extended} con el ícono \texttt{add\_rounded} y la etiqueta ``Agregar'', que enlaza a la pantalla/formulario de alta de un nuevo registro. La navegación de \textit{volver} se resuelve con la flecha automática de \texttt{AppBar} (\texttt{Navigator.pop(context)}) presente en las pantallas secundarias, y la acción de \textit{salir} (cerrar sesión) se implementa como un \texttt{IconButton} con el ícono \texttt{logout\_rounded} en el \texttt{AppBar} del panel principal.
+
+\subsection{Pantalla táctil}
+La interacción táctil se apoya en controles nativos de Flutter (\texttt{ElevatedButton}, \texttt{IconButton}, \texttt{TextButton}, \texttt{GestureDetector}) distribuidos en los distintos módulos para capturar toques, deslizamientos en listas y confirmaciones de formularios, evitando depender del mouse conforme al requisito RNF-04. Adicionalmente, el gesto de \textbf{agitar el dispositivo} (\texttt{ShakeService}, sobre \texttt{sensors\_plus}) permite saltar directamente a la pantalla de Ventas sin necesidad de tocar la pantalla.
+
+\subsection{Tamaño de elementos gráficos}
+Los botones principales usan relleno (\texttt{padding}) horizontal de 18\,px y vertical de 15\,px con bordes redondeados de 18\,px, y los totales/cambio en la pantalla de cobro se muestran en tipografía de tamaño prominente, conforme al requisito RNF-04 de legibilidad a distancia definido en el SRS.
+
+\subsection{Colores (Material Design)}
+El tema global (\texttt{ThemeData} en \texttt{main.dart}) se construye con \texttt{ColorScheme.fromSeed}, el mecanismo de Material Design 3 que deriva de un color semilla los roles \textit{primary}, \textit{primary container} (equivalente al histórico \textit{primary dark}) y \textit{secondary/tertiary} (equivalente al histórico \textit{accent}):
+\begin{itemize}
+  \item \textbf{Primary / Accent de interacción}: \texttt{buttonColor} \texttt{\#00C0FF}, aplicado a botones y elementos activos.
+  \item \textbf{Color de encabezados (rol oscuro)}: \texttt{headingColor} \texttt{\#002254}, usado en el \texttt{AppBar} y textos de énfasis.
+  \item \textbf{Superficie/fondo}: \texttt{backgroundColor} blanco y \texttt{containerColor} \texttt{\#E9F1FA} para tarjetas y contenedores secundarios.
+\end{itemize}
+
+\subsection{Componentes gráficos en las vistas}
+Las vistas del sistema implementan más de tres tipos de componentes gráficos estándar de Flutter, entre ellos: campos de captura (\texttt{TextField}/\texttt{TextFormField}) para búsqueda y formularios, botones (\texttt{ElevatedButton}, \texttt{IconButton}, \texttt{FloatingActionButton}), listas desplegables (\texttt{DropdownButton}) para selección de unidad/categoría, e íconos e imágenes (\texttt{Icon}, \texttt{Image}, \texttt{flutter\_svg}) para el logotipo y la iconografía de cada módulo.
+
+\subsection{Pantalla de sensores}
+El sistema integra dos sensores físicos del dispositivo, ambos con pantalla/función dedicada:
+\begin{itemize}
+  \item \textbf{Acelerómetro} (\texttt{sensors\_plus}, \texttt{ShakeService}): escucha el flujo \texttt{userAccelerometer\allowbreak EventStream()} y calcula la fuerza-g resultante; al superar un umbral de 15.0 con un \textit{debounce} de 1 segundo, navega automáticamente a la pantalla de Ventas (gesto de ``agitar para vender'').
+  \item \textbf{GPS / geolocalización} (\texttt{geolocator}, \texttt{LocationService}): obtiene la posición satelital del dispositivo y calcula la distancia contra las coordenadas fijas de la tienda, validando si el usuario se encuentra dentro de un radio de 100 metros antes de permitir ciertas operaciones sensibles.
+  \item \textbf{Cámara} (\texttt{mobile\_scanner}, \texttt{scanner\_screen.dart}): utiliza el sensor de cámara del dispositivo como lector de códigos de barras para la captura ágil de productos en los módulos de Inventario y Ventas.
+\end{itemize}
+
+\newpage
+% =====================================================================================
+% EVIDENCIAS Y CONSUMO DE API
+% =====================================================================================
+\section{Evidencias de Funcionamiento e Interfaz de Usuario}
+
+A continuación, se presentan las evidencias de la ejecución del sistema móvil, sus pantallas principales y la comprobación del servicio backend conectado a la base de datos.
+
+\begin{figure}[H]
+  \centering
+  \caption{Interfaz de Inicio de Sesión}
+  \label{fig:login}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/Login.jpeg}
+  \aparnote{Pantalla de acceso al sistema que permite la captura de credenciales de usuario.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \caption{Autenticación Exitosa y Panel Principal}
+  \label{fig:login_exitoso}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/LoginExitoso.png}
+  \aparnote{Navegación al panel general tras recibir la confirmación del inicio de sesión mediante notificación emergente.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \caption{Módulo de Inventario con Datos Dinámicos}
+  \label{fig:consumo_api}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/ConsumoApi.png}
+  \aparnote{Renderizado de la lista de productos obtenida dinámicamente mediante la consulta a la API REST.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \caption{Servidor Backend, Conexión BD y Validación de Tokens}
+  \label{fig:backend_api}
+  \includegraphics[width=0.75\textwidth]{EvidenciasProyecto/API.png}
+  \aparnote{Ejecución de la API REST en Node.js, confirmación de conexión a MongoDB mediante Mongoose y procesamiento de tokens de seguridad JWT.}
+\end{figure}
+
+\newpage
+
+\section{Interfaces Terminadas}
+
+\subsection{Main}
+El \textbf{Panel Principal} (\texttt{main.dart}) es la pantalla de aterrizaje tras el inicio de sesión. Desde su \texttt{AppBar} se accede al cierre de sesión (\texttt{logout\_rounded}) y, al montarse, activa el \texttt{ShakeService} sobre el acelerómetro del dispositivo, que permite saltar directamente al módulo de Ventas agitando el teléfono, sin necesidad de tocar la pantalla.
+
+\subsubsection{Pantalla Principal}
+\begin{figure}[H]
+  \centering
+  \caption{Panel Principal del Sistema}
+  \label{fig:main}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/main.png}
+  \aparnote{Menú de acceso a los módulos del sistema (Ventas, Inventario, Alertas, Historial, Proveedores) desde donde también se gestiona el cierre de sesión.}
+\end{figure}
+
+\subsection{Ventas}
+El módulo de \textbf{Ventas} (\texttt{ventas\_screen.dart}) concentra el flujo completo de cobro en mostrador: captura de productos por escaneo o búsqueda, armado del ticket, pesaje de productos a granel, confirmación del pedido y generación/envío del comprobante.
+
+\subsubsection{Pantalla de Cobro}
+\begin{figure}[H]
+  \centering
+  \caption{Pantalla de Cobro}
+  \label{fig:venta1}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/venta1.png}
+  \aparnote{Interfaz principal de venta: captura de productos por código de barras o nombre, listado del ticket en construcción y acceso al escáner de cámara.}
+\end{figure}
+
+\subsubsection{Pantalla para Pesar alimentos}
+\begin{figure}[H]
+  \centering
+  \caption{Captura de Peso para Productos a Granel}
+  \label{fig:venta2}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/venta2.png}
+  \aparnote{Diálogo que se despliega al seleccionar un producto vendido por kilogramo; captura el peso ingresado y calcula el subtotal en tiempo real usando el precio por kilo del producto.}
+\end{figure}
+
+\subsubsection{Pantalla para comprobar pedido}
+\begin{figure}[H]
+  \centering
+  \caption{Confirmación de Pedido y Forma de Pago}
+  \label{fig:venta3}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/venta3.png}
+  \aparnote{Resumen final antes de cerrar la venta: cliente, forma de pago (Efectivo/Tarjeta/Transferencia), estatus (Pagado/Fiado/Apartado) y cálculo del cambio a entregar.}
+\end{figure}
+
+\subsubsection{Pantalla de ticket}
+\begin{figure}[H]
+  \centering
+  \caption{Ticket de Venta Generado}
+  \label{fig:venta4}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/venta4.png}
+  \aparnote{Comprobante de la venta registrada, con opción de compartirse directamente por WhatsApp al número capturado, mediante enlaces \texttt{wa.me}.}
+\end{figure}
+
+\subsection{Alertas de Stock y Caducidad}
+El módulo de \textbf{Alertas} (\texttt{alertas\_screen.dart}) organiza en dos pestañas (\texttt{TabBar}) los productos que requieren atención prioritaria: los que están por debajo de su existencia mínima y los que están próximos a vencer, filtrando localmente el catálogo obtenido de la API.
+
+\subsubsection{Pantalla Ver productos bajos en stock}
+\begin{figure}[H]
+  \centering
+  \caption{Alerta de Productos con Bajo Stock}
+  \label{fig:alerta1}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/alerta1.png}
+  \aparnote{Listado de productos cuyo stock actual es igual o menor a su umbral de existencia mínima (\texttt{min\_stock}), para priorizar su reabastecimiento.}
+\end{figure}
+
+\subsubsection{Pantalla productos próximos a vencer}
+\begin{figure}[H]
+  \centering
+  \caption{Alerta de Productos Próximos a Caducar}
+  \label{fig:alerta2}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/alerta2.png}
+  \aparnote{Listado de productos cuya fecha de expiración se encuentra dentro del umbral de días configurado, para priorizar su exhibición, venta o registro como merma.}
+\end{figure}
+
+\subsection{Historial de Ventas, Fiados y Apartados}
+El módulo de \textbf{Historial} (\texttt{historial\_ventas\_screen.dart}) presenta el registro completo de ventas obtenido desde MongoDB Atlas, con filtros por estatus (Todos, Pagado, Fiado, Apartado), la posibilidad de liquidar cuentas pendientes marcándolas como pagadas, y de volver a consultar y compartir el ticket de cualquier venta sin importar su estatus.
+
+\subsubsection{Pantalla de historial de ventas}
+\begin{figure}[H]
+  \centering
+  \caption{Historial de Ventas}
+  \label{fig:historial1}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/historial1.png}
+  \aparnote{Listado de ventas filtrable por estatus; cada tarjeta permite liquidar cuentas Fiado/Apartado o volver a ver y compartir el ticket correspondiente.}
+\end{figure}
+
+\subsection{Inventario y Catálogo}
+El módulo de \textbf{Inventario} (\texttt{productos\_screen.dart}) permite consultar el catálogo completo y dar de alta o editar productos, ya sea escaneando su código de barras comercial con la cámara del dispositivo o autogenerando un código interno cuando el producto no cuenta con uno.
+
+\subsubsection{Pantalla Ver productos}
+\begin{figure}[H]
+  \centering
+  \caption{Catálogo de Productos}
+  \label{fig:inventario1}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/inventario1.png}
+  \aparnote{Listado del inventario con nombre, precio y existencia de cada producto, obtenido dinámicamente de la API REST.}
+\end{figure}
+
+\subsubsection{Pantalla crear productos}
+\begin{figure}[H]
+  \centering
+  \caption{Alta de Nuevo Producto}
+  \label{fig:inventario2}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/inventario2.png}
+  \aparnote{Formulario de alta/edición con captura de nombre, marca, precios, stock, unidad de venta y código de barras (escaneado o generado automáticamente).}
+\end{figure}
+
+\subsection{Edición Rápida de Productos}
+El módulo de \textbf{Edición Rápida} (\texttt{edicion\_rapida\_screen.dart}) está pensado para ajustes ágiles de existencias durante la operación diaria: se localiza un producto por código o búsqueda y se actualiza su stock sin pasar por el formulario completo de edición.
+
+\subsubsection{Pantalla buscar productos}
+\begin{figure}[H]
+  \centering
+  \caption{Búsqueda Rápida de Producto}
+  \label{fig:edicion1}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/edicion1.png}
+  \aparnote{Localización del producto por código de barras (escaneado o tecleado) para acceder de inmediato a su edición rápida de stock.}
+\end{figure}
+
+\subsubsection{Pantalla para editar productos}
+\begin{figure}[H]
+  \centering
+  \caption{Edición Rápida de Stock}
+  \label{fig:edicion2}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/edicion2.png}
+  \aparnote{Actualización directa de la existencia del producto localizado, con indicador visual si se encuentra próximo a caducar.}
+\end{figure}
+
+\subsection{Proveedores}
+El módulo de \textbf{Proveedores} (\texttt{proveedores\_screen.dart}) administra el directorio de proveedores del negocio, permitiendo consultar el listado existente y registrar nuevos proveedores.
+
+\subsubsection{Pantalla Ver proveedores}
+\begin{figure}[H]
+  \centering
+  \caption{Listado de Proveedores}
+  \label{fig:proveedores1}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/proveedores1.png}
+  \aparnote{Directorio de proveedores registrados, obtenido de la API REST con respaldo local en SQLite para su consulta sin conexión.}
+\end{figure}
+
+\subsubsection{Pantalla crear proveedores}
+\begin{figure}[H]
+  \centering
+  \caption{Alta de Nuevo Proveedor}
+  \label{fig:proveedor2}
+  \includegraphics[width=0.38\textwidth]{EvidenciasProyecto/proveedor2.png}
+  \aparnote{Formulario de registro de un nuevo proveedor para el negocio.}
+\end{figure}
+
+\newpage
+
+\subsection{Librería y Mecanismo de Consumo de API REST}
+
+Para lograr la comunicación asíncrona entre el cliente móvil desarrollado en Flutter y el servidor backend en Node.js, se integró el paquete de Dart \texttt{dio} a través de la clase \texttt{ApiService}. Esta librería facilita la ejecución de peticiones HTTP en segundo plano utilizando el patrón de arquitectura RESTful con verbos estándar (\texttt{GET}, \texttt{POST}, \texttt{PUT}, \texttt{DELETE}) sobre rutas como \texttt{/api/\allowbreak products}, \texttt{/api/\allowbreak ventas}, \texttt{/proveedores} y \texttt{/usuarios}, estructurando así el flujo descrito en la especificación formal del proyecto \parencite{srs_punto_venta_2026}.
+
+Cada petición adjunta en el encabezado \texttt{Authorization} un token JWT (\texttt{Bearer}) obtenido de \texttt{FirebaseAuth.instance.currentUser}; en el servidor, el middleware \texttt{verificarJWT} utiliza \texttt{firebase-admin} para validar dicho token antes de permitir el acceso a cualquier ruta protegida. Cuando la petición HTTP falla (por ejemplo, sin conexión a internet), \texttt{ApiService} recurre automáticamente a la caché local en SQLite (\texttt{LocalDb}) para continuar operando en modo offline, cumpliendo con el requisito no funcional RNF-05 de disponibilidad sin conexión.
+
+\newpage
+\section{Conclusiones}
+Esta especificación consolida, en un solo documento y en el orden solicitado, los requisitos funcionales y no funcionales del Sistema de Punto de Venta, sus historias de usuario y la pila tecnológica propuesta para su construcción. Servirá como referencia para el diseño, la planeación de sprints y la validación funcional del sistema conforme avance su desarrollo.
+
+% ================================== REFERENCIAS =========================================
+\newpage
+\section{Referencias}
+\printbibliography[heading=none]
+
+\end{document}

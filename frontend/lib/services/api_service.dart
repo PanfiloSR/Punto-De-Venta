@@ -6,12 +6,17 @@ import 'local_db.dart';
 class ApiService {
   final LocalDb _localDb = LocalDb();
 
-  // ⚠️ REVISAR CON 'ipconfig' EN CMD Y COLOCAR LA IP REAL DE TU PC
+  /// Guarda el mensaje de error legible (extraído del backend) de la
+  /// última operación que falló, para que la UI pueda mostrarlo tal
+  /// cual sin tener que repetir el parseo del error en cada pantalla.
+  String? ultimoError;
+
+  // ⚠️ REEMPLAZA LA IP POR LA QUE CORRESPONDA A TU ENTORNO O NGROK
   String get _baseUrl {
     if (kIsWeb) {
       return 'http://localhost:3000';
     } else {
-      return 'http://192.168.0.15:3000'; // <- Actualiza esta IP si cambió
+      return 'http://192.168.0.15:3000'; // O tu URL de Ngrok
     }
   }
 
@@ -47,6 +52,46 @@ class ApiService {
     }
   }
 
+  /// Convierte el error crudo de Dio/backend en un mensaje entendible
+  /// para el usuario. Detecta casos comunes como llaves duplicadas de
+  /// Mongo (E11000) y devuelve algo accionable en vez del JSON crudo.
+  String _mensajeAmigable(Object e) {
+    if (e is DioException) {
+      final dynamic data = e.response?.data;
+      final String crudo = data is Map
+          ? (data['detalle'] ?? data['error'] ?? data['mensaje'] ?? data.toString())
+              .toString()
+          : data?.toString() ?? e.message ?? '';
+
+      // Índice único duplicado en MongoDB, ej: bar_code, sku, etc.
+      final RegExp dupKeyPattern =
+          RegExp(r'index:\s*([a-zA-Z_]+)_\d+.*?dup key.*?"([^"]*)"');
+      final match = dupKeyPattern.firstMatch(crudo);
+      if (crudo.contains('E11000') && match != null) {
+        final String campo = match.group(1) ?? 'valor';
+        final String valor = match.group(2) ?? '';
+        final String campoLegible = {
+              'bar_code': 'código de barras',
+            }[campo] ??
+            campo;
+        return 'Ya existe un producto con ese $campoLegible ($valor). Usa uno distinto o edita el producto existente.';
+      }
+
+      if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
+        return 'No tienes permisos o tu sesión expiró. Vuelve a iniciar sesión.';
+      }
+
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.response == null) {
+        return 'No se pudo conectar con el servidor. Revisa tu conexión.';
+      }
+
+      return crudo.isNotEmpty ? crudo : 'Ocurrió un error al guardar.';
+    }
+    return e.toString();
+  }
+
   // ============================================================
   // MÓDULO DE PRODUCTOS (CRUD + VENTA) con soporte Offline-First
   // ============================================================
@@ -55,7 +100,7 @@ class ApiService {
     try {
       final headers = await _getHeaders();
       final response = await _dio.get(
-        '$_baseUrl/productos',
+        '$_baseUrl/api/products',
         options: Options(headers: headers),
       );
 
@@ -77,13 +122,15 @@ class ApiService {
     try {
       final headers = await _getHeaders();
       final response = await _dio.post(
-        '$_baseUrl/productos',
+        '$_baseUrl/api/products',
         data: datosProducto,
         options: Options(headers: headers),
       );
-      return response.statusCode == 201;
+      ultimoError = null;
+      return response.statusCode == 201 || response.statusCode == 200;
     } catch (e) {
       _logDioError('crearProducto', e);
+      ultimoError = _mensajeAmigable(e);
       if (e is DioException && e.response == null) {
         await _localDb.enqueue('product', 'create', datosProducto.toString());
       }
@@ -98,13 +145,15 @@ class ApiService {
     try {
       final headers = await _getHeaders();
       final response = await _dio.put(
-        '$_baseUrl/productos/$id',
+        '$_baseUrl/api/products/$id',
         data: datosProducto,
         options: Options(headers: headers),
       );
+      ultimoError = null;
       return response.statusCode == 200;
     } catch (e) {
       _logDioError('actualizarProducto', e);
+      ultimoError = _mensajeAmigable(e);
       if (e is DioException && e.response == null) {
         await _localDb.enqueue(
             'product', 'update', {'_id': id, ...datosProducto}.toString());
@@ -117,7 +166,7 @@ class ApiService {
     try {
       final headers = await _getHeaders();
       final response = await _dio.patch(
-        '$_baseUrl/productos/$id/vender',
+        '$_baseUrl/api/products/$id/vender',
         data: {'cantidad': cantidad},
         options: Options(headers: headers),
       );
@@ -132,7 +181,7 @@ class ApiService {
     try {
       final headers = await _getHeaders();
       final response = await _dio.delete(
-        '$_baseUrl/productos/$id',
+        '$_baseUrl/api/products/$id',
         options: Options(headers: headers),
       );
       return response.statusCode == 200;
@@ -140,6 +189,128 @@ class ApiService {
       _logDioError('eliminarProducto', e);
       return false;
     }
+  }
+
+  // ============================================================
+  // MÓDULO DE ALERTAS (BAJO STOCK Y PRÓXIMOS A CADUCAR)
+  // ============================================================
+
+  /// Obtiene y filtra localmente las alertas utilizando la base de datos
+  /// local o remota. Garantiza soporte Offline-First.
+  Future<Map<String, List<dynamic>>> obtenerAlertas({int diasUmbralCaducidad = 7}) async {
+    final productos = await obtenerProductos();
+
+    final List<dynamic> bajoStock = [];
+    final List<dynamic> proximosCaducar = [];
+
+    final DateTime ahora = DateTime.now();
+    final DateTime fechaLimite = ahora.add(Duration(days: diasUmbralCaducidad));
+
+    for (final prod in productos) {
+      if (prod is! Map) continue;
+
+      // 1. Filtro de Bajo Stock
+      final num stock = num.tryParse(
+            (prod['stock']?['\$numberDecimal'] ?? prod['stock'] ?? '0').toString(),
+          ) ??
+          0;
+      final num minStock = num.tryParse(
+            (prod['min_stock']?['\$numberDecimal'] ?? prod['min_stock'] ?? '5').toString(),
+          ) ??
+          5;
+
+      if (stock <= minStock) {
+        bajoStock.add(prod);
+      }
+
+      // 2. Filtro de Caducidad
+      final rawFecha = prod['expiration_date'] ?? prod['fecha_caducidad'];
+      if (rawFecha != null && rawFecha.toString().isNotEmpty) {
+        final fechaCad = DateTime.tryParse(rawFecha.toString());
+        if (fechaCad != null && fechaCad.isBefore(fechaLimite)) {
+          proximosCaducar.add(prod);
+        }
+      }
+    }
+
+    return {
+      'bajo_stock': bajoStock,
+      'proximos_caducar': proximosCaducar,
+    };
+  }
+
+  // ============================================================
+  // MÓDULO DE VENTAS (HISTORIAL Y CREACIÓN DE VENTAS)
+  // ============================================================
+
+  /// Obtiene el historial de ventas desde MongoDB Atlas
+  Future<List<dynamic>> obtenerVentas() async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.get(
+        '$_baseUrl/api/ventas',
+        options: Options(headers: headers),
+      );
+
+      if (response.statusCode == 200) {
+        debugPrint("✅ Ventas cargadas exitosamente desde MongoDB Atlas");
+        return List<dynamic>.from(response.data);
+      }
+      throw Exception('Error al obtener ventas: Status ${response.statusCode}');
+    } catch (e) {
+      _logDioError('obtenerVentas', e);
+      rethrow;
+    }
+  }
+
+  /// Guarda una nueva venta completa en MongoDB Atlas
+  Future<bool> crearVenta(Map<String, dynamic> datosVenta) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.post(
+        '$_baseUrl/api/ventas',
+        data: datosVenta,
+        options: Options(headers: headers),
+      );
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        debugPrint("✅ Venta registrada exitosamente en MongoDB Atlas");
+        return true;
+      }
+    } catch (e) {
+      _logDioError('crearVenta', e);
+      if (e is DioException && e.response == null) {
+        await _localDb.enqueue('sale', 'create', datosVenta.toString());
+      }
+    }
+    return false;
+  }
+
+  /// Actualiza el estatus de una venta existente (ej. de 'Fiado' o 'Apartado' a 'Pagado')
+  /// ⚠️ El backend solo expone PATCH /api/ventas/:id/pagar (ver sales.routes.js),
+  /// NO existe PATCH /api/ventas/:id a secas — llamar a esa ruta genérica
+  /// devuelve 404 "Cannot PATCH" y la venta nunca se actualiza.
+  Future<bool> actualizarEstatusVenta(
+    String id,
+    String nuevoEstatus, {
+    String tipoPago = 'Efectivo',
+  }) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.patch(
+        '$_baseUrl/api/ventas/$id/pagar',
+        data: {'tipoPago': tipoPago},
+        options: Options(headers: headers),
+      );
+
+      if (response.statusCode == 200) {
+        debugPrint("✅ Estatus de la venta $id actualizado a: $nuevoEstatus");
+        return true;
+      }
+    } catch (e) {
+      _logDioError('actualizarEstatusVenta', e);
+    }
+    return false;
   }
 
   // ============================================================
@@ -265,52 +436,5 @@ class ApiService {
       _logDioError('verificarTest', e);
       return null;
     }
-  }
-
-  // ============================================================
-  // MÓDULO DE VENTAS (HISTORIAL Y CREACIÓN)
-  // ============================================================
-
-  /// Obtiene el historial de ventas desde la API
-  Future<List<dynamic>> obtenerVentas() async {
-    try {
-      final headers = await _getHeaders();
-      final response = await _dio.get(
-        '$_baseUrl/ventas', // O '$_baseUrl/api/ventas' según tu server.js
-        options: Options(headers: headers),
-      );
-
-      if (response.statusCode == 200) {
-        debugPrint("✅ Ventas cargadas exitosamente desde MongoDB Atlas");
-        return List<dynamic>.from(response.data);
-      }
-    } catch (e) {
-      _logDioError('obtenerVentas', e);
-    }
-    return [];
-  }
-
-  /// Guarda una nueva venta completa con sus items en MongoDB Atlas
-  Future<bool> crearVenta(Map<String, dynamic> datosVenta) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await _dio.post(
-        '$_baseUrl/ventas', // O '$_baseUrl/api/ventas' según tu server.js
-        data: datosVenta,
-        options: Options(headers: headers),
-      );
-
-      if (response.statusCode == 201 || response.statusCode == 200) {
-        debugPrint("✅ Venta guardada correctamente en MongoDB Atlas");
-        return true;
-      }
-    } catch (e) {
-      _logDioError('crearVenta', e);
-      if (e is DioException && e.response == null) {
-        // Encolar para sincronización offline si aplica
-        await _localDb.enqueue('sale', 'create', datosVenta.toString());
-      }
-    }
-    return false;
   }
 }

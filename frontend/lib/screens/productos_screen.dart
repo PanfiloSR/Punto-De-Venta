@@ -37,15 +37,12 @@ class _ProductosScreenState extends State<ProductosScreen> {
     _cargarProveedores();
   }
 
-  // Los campos Decimal128 de Mongo (sale_price, purchase_price, stock,
-  // min_stock) pueden llegar como número plano, string, o como
-  // {"$numberDecimal": "12"} dependiendo de la versión de mongoose/bson.
-  // Este helper cubre los 3 casos.
+  // Helper para procesar Decimal128 o valores numéricos provenientes de MongoDB
   double _numeroSeguro(dynamic valor) {
     if (valor == null) return 0.0;
     if (valor is num) return valor.toDouble();
-    if (valor is Map && valor.containsKey('\$numberDecimal')) {
-      return double.tryParse(valor['\$numberDecimal'].toString()) ?? 0.0;
+    if (valor is Map && valor.containsKey(r'$numberDecimal')) {
+      return double.tryParse(valor[r'$numberDecimal'].toString()) ?? 0.0;
     }
     return double.tryParse(valor.toString()) ?? 0.0;
   }
@@ -159,6 +156,11 @@ class _ProductosScreenState extends State<ProductosScreen> {
     bool isWasteSusceptible =
         esEditar ? producto['is_waste_susceptible'] ?? false : false;
 
+    // Extracción de la fecha de expiración si existe en el objeto
+    DateTime? fechaExpiracion = esEditar && producto['expiration_date'] != null
+        ? DateTime.tryParse(producto['expiration_date'].toString())
+        : null;
+
     String unidadSeleccionada = esEditar
         ? (unidadesValidas.contains(producto['unit']?.toString())
             ? producto['unit'].toString()
@@ -169,6 +171,12 @@ class _ProductosScreenState extends State<ProductosScreen> {
 
     String? proveedorSeleccionado =
         esEditar ? _extraerProviderId(producto) : null;
+
+    // Mensaje de error mostrado DENTRO del diálogo (no como SnackBar),
+    // porque un SnackBar del Scaffold de atrás queda oculto detrás de
+    // la barrera gris semitransparente del diálogo modal.
+    String? errorDialogMensaje;
+    bool guardando = false;
 
     void recalcularPrecioVenta(
       String costoText,
@@ -259,6 +267,36 @@ class _ProductosScreenState extends State<ProductosScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (errorDialogMensaje != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFDECEA),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.red.shade200),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.error_outline_rounded,
+                                  color: Colors.red, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  errorDialogMensaje!,
+                                  style: const TextStyle(
+                                    color: Colors.red,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                       _buildOptionCard(
                         title: '¿Susceptible a merma o caducidad?',
                         subtitle: 'Aplica un margen sugerido del 20%.',
@@ -335,6 +373,96 @@ class _ProductosScreenState extends State<ProductosScreen> {
                         hint: 'Descripción del producto',
                         icon: Icons.description_outlined,
                         maxLines: 3,
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Caducidad / Expiración',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      InkWell(
+                        onTap: () async {
+                          final DateTime? fechaSeleccionada = await showDatePicker(
+                            context: context,
+                            initialDate: fechaExpiracion ??
+                                DateTime.now().add(const Duration(days: 30)),
+                            firstDate: DateTime.now().subtract(const Duration(days: 365)),
+                            lastDate: DateTime.now().add(const Duration(days: 3650)),
+                          );
+
+                          if (fechaSeleccionada != null) {
+                            setDialogState(() {
+                              fechaExpiracion = fechaSeleccionada;
+                            });
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 15,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: containerColor,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.calendar_today_rounded,
+                                color: iconColor,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Fecha de expiración',
+                                      style: TextStyle(
+                                        color: subtitleColor,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      fechaExpiracion != null
+                                          ? '${fechaExpiracion!.day.toString().padLeft(2, '0')}/${fechaExpiracion!.month.toString().padLeft(2, '0')}/${fechaExpiracion!.year}'
+                                          : 'Sin fecha (Toca para seleccionar)',
+                                      style: TextStyle(
+                                        color: fechaExpiracion != null
+                                            ? headingColor
+                                            : iconColor,
+                                        fontWeight: fechaExpiracion != null
+                                            ? FontWeight.w800
+                                            : FontWeight.normal,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (fechaExpiracion != null)
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.cancel_outlined,
+                                    color: Colors.redAccent,
+                                    size: 20,
+                                  ),
+                                  tooltip: 'Quitar fecha',
+                                  onPressed: () {
+                                    setDialogState(() {
+                                      fechaExpiracion = null;
+                                    });
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 20),
                       const Text(
@@ -580,15 +708,13 @@ class _ProductosScreenState extends State<ProductosScreen> {
                       vertical: 13,
                     ),
                   ),
-                  onPressed: () async {
+                  onPressed: guardando
+                      ? null
+                      : () async {
                     if (nameController.text.trim().isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'El nombre es obligatorio',
-                          ),
-                        ),
-                      );
+                      setDialogState(() {
+                        errorDialogMensaje = 'El nombre es obligatorio';
+                      });
                       return;
                     }
 
@@ -622,12 +748,18 @@ class _ProductosScreenState extends State<ProductosScreen> {
                       'unit': unidadSeleccionada,
                       'is_waste_susceptible': isWasteSusceptible,
                       'is_fractional': isFractional,
+                      'expiration_date': fechaExpiracion?.toIso8601String(),
                     };
 
                     if (proveedorSeleccionado != null &&
                         proveedorSeleccionado!.isNotEmpty) {
                       datosProducto['provider_id'] = proveedorSeleccionado;
                     }
+
+                    setDialogState(() {
+                      guardando = true;
+                      errorDialogMensaje = null;
+                    });
 
                     bool exito;
                     if (esEditar) {
@@ -639,32 +771,42 @@ class _ProductosScreenState extends State<ProductosScreen> {
                       exito = await _apiService.crearProducto(datosProducto);
                     }
 
-                    if (mounted) {
-                      if (exito) {
-                        Navigator.pop(dialogContext);
-                        _cargarProductos();
+                    if (!exito) {
+                      setDialogState(() {
+                        guardando = false;
+                        // Mensaje claro tomado del backend (ej. código de
+                        // barras duplicado) en vez del genérico anterior.
+                        errorDialogMensaje = _apiService.ultimoError ??
+                            'Error al guardar en el backend (revisa la consola de Flutter para el detalle)';
+                      });
+                      return;
+                    }
 
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              esEditar
-                                  ? '¡Producto actualizado!'
-                                  : '¡Producto guardado exitosamente!',
-                            ),
+                    if (mounted) {
+                      Navigator.pop(dialogContext);
+                      _cargarProductos();
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            esEditar
+                                ? '¡Producto actualizado!'
+                                : '¡Producto guardado exitosamente!',
                           ),
-                        );
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Error al guardar en el backend (revisa la consola de Flutter para el detalle)',
-                            ),
-                          ),
-                        );
-                      }
+                        ),
+                      );
                     }
                   },
-                  child: const Text(
+                  child: guardando
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
                     'Guardar',
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
@@ -957,11 +1099,28 @@ class _ProductosScreenState extends State<ProductosScreen> {
 
                     final bool stockBajo = stock <= stockMinimo;
 
+                    // Cálculo y estado de expiración
+                    final String? rawExpDate = producto['expiration_date']?.toString();
+                    final DateTime? expDate =
+                        rawExpDate != null ? DateTime.tryParse(rawExpDate) : null;
+
+                    final DateTime hoy = DateTime.now();
+                    final bool estaVencido =
+                        expDate != null && expDate.isBefore(hoy);
+                    final bool porVencer = expDate != null &&
+                        !estaVencido &&
+                        expDate.isBefore(hoy.add(const Duration(days: 7)));
+
                     return Container(
                       padding: const EdgeInsets.all(17),
                       decoration: BoxDecoration(
                         color: containerColor,
                         borderRadius: BorderRadius.circular(22),
+                        border: estaVencido
+                            ? Border.all(color: Colors.redAccent, width: 1.5)
+                            : porVencer
+                                ? Border.all(color: Colors.orange, width: 1.5)
+                                : null,
                         boxShadow: [
                           BoxShadow(
                             color: headingColor.withOpacity(
@@ -986,7 +1145,11 @@ class _ProductosScreenState extends State<ProductosScreen> {
                               producto['is_fractional'] == true
                                   ? Icons.scale_outlined
                                   : Icons.inventory_2_outlined,
-                              color: stockBajo ? Colors.redAccent : buttonColor,
+                              color: estaVencido
+                                  ? Colors.redAccent
+                                  : stockBajo
+                                      ? Colors.orange
+                                      : buttonColor,
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -1028,7 +1191,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
                                 ),
                                 const SizedBox(height: 5),
                                 Wrap(
-                                  spacing: 12,
+                                  spacing: 8,
                                   runSpacing: 6,
                                   children: [
                                     _buildInfoPill(
@@ -1041,10 +1204,23 @@ class _ProductosScreenState extends State<ProductosScreen> {
                                     ),
                                     _buildInfoPill(
                                       icon: Icons.attach_money_rounded,
-                                      text:
-                                          '\$${precioVenta.toStringAsFixed(2)}',
+                                      text: precioVenta.toStringAsFixed(2), // Se eliminó el '\$'
                                       color: headingColor,
                                     ),
+                                    if (expDate != null)
+                                      _buildInfoPill(
+                                        icon: estaVencido
+                                            ? Icons.event_busy_rounded
+                                            : Icons.event_available_rounded,
+                                        text: estaVencido
+                                            ? 'Vencido: ${expDate.day.toString().padLeft(2, '0')}/${expDate.month.toString().padLeft(2, '0')}/${expDate.year}'
+                                            : 'Vence: ${expDate.day.toString().padLeft(2, '0')}/${expDate.month.toString().padLeft(2, '0')}/${expDate.year}',
+                                        color: estaVencido
+                                            ? Colors.redAccent
+                                            : porVencer
+                                                ? Colors.orange
+                                                : subtitleColor,
+                                      ),
                                   ],
                                 ),
                               ],

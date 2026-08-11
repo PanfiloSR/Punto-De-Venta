@@ -15,11 +15,16 @@ class _ScannerScreenState extends State<ScannerScreen> {
   static const Color buttonColor = Color(0xFF00C0FF);
   static const Color backgroundColor = Colors.white;
 
-  // Filtro estricto para abarrotes (EAN13 / UPCA).
+  // Se amplían los formatos para aceptar alfanuméricos (Code 128, Code 39, Code 93, QR, etc.) y longitudes variables (como 10 dígitos)
   final MobileScannerController _controller = MobileScannerController(
-    formats: [
+    formats: const [
       BarcodeFormat.ean13,
       BarcodeFormat.upcA,
+      BarcodeFormat.code128, // Soporta números, letras y longitudes variables
+      BarcodeFormat.code39,  // Soporta alfanumérico
+      BarcodeFormat.code93,
+      BarcodeFormat.qrCode,  // Opcional, para códigos QR
+      BarcodeFormat.itf,
     ],
   );
 
@@ -193,7 +198,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       borderRadius: BorderRadius.circular(17),
                     ),
                     child: const Text(
-                      'Formatos admitidos: EAN-13 y UPC-A',
+                      'Formatos admitidos: Todos (EAN, Code 128, Code 39, QR)',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: headingColor,

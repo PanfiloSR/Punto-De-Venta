@@ -1,0 +1,89 @@
+% $ biblatex auxiliary file $
+% $ biblatex bbl format version 3.3 $
+% Do not modify the above lines!
+%
+% This is an auxiliary file used by the 'biblatex' package.
+% This file may safely be deleted. It will be recreated by
+% biber as required.
+%
+\begingroup
+\makeatletter
+\@ifundefined{ver@biblatex.sty}
+  {\@latex@error
+     {Missing 'biblatex' package}
+     {The bibliography requires the 'biblatex' package.}
+      \aftergroup\endinput}
+  {}
+\endgroup
+
+
+\refsection{0}
+  \datalist[entry]{apa/apasortcite//global/global/global}
+    \entry{srs_punto_venta_2026}{report}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=6be6a48ade2e9427c04259f3fc021641}{%
+           family={{Anónimo}},
+           familyi={A\bibinitperiod}}}%
+      }
+      \list{institution}{1}{%
+        {Universidad Politécnica de Pachuca}%
+      }
+      \list{location}{1}{%
+        {Pachuca, Hidalgo, México}%
+      }
+      \strng{namehash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{fullhash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{fullhashraw}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{bibnamehash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{authorbibnamehash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{authornamehash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{authorfullhash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{authorfullhashraw}{6be6a48ade2e9427c04259f3fc021641}
+      \field{sortinit}{A}
+      \field{sortinithash}{2f401846e2029bad6b3ecc16d50031e2}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{Especificación de Requisitos de Software (SRS): Sistema de Punto de Venta para Tienda de Abarrotes}
+      \field{type}{Documento técnico de software}
+      \field{year}{2026}
+    \endentry
+  \enddatalist
+  \datalist[entry]{apa/global//global/global/global}
+    \entry{srs_punto_venta_2026}{report}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=6be6a48ade2e9427c04259f3fc021641}{%
+           family={{Anónimo}},
+           familyi={A\bibinitperiod}}}%
+      }
+      \list{institution}{1}{%
+        {Universidad Politécnica de Pachuca}%
+      }
+      \list{location}{1}{%
+        {Pachuca, Hidalgo, México}%
+      }
+      \strng{namehash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{fullhash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{fullhashraw}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{bibnamehash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{authorbibnamehash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{authornamehash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{authorfullhash}{6be6a48ade2e9427c04259f3fc021641}
+      \strng{authorfullhashraw}{6be6a48ade2e9427c04259f3fc021641}
+      \field{sortinit}{A}
+      \field{sortinithash}{2f401846e2029bad6b3ecc16d50031e2}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{Especificación de Requisitos de Software (SRS): Sistema de Punto de Venta para Tienda de Abarrotes}
+      \field{type}{Documento técnico de software}
+      \field{year}{2026}
+    \endentry
+  \enddatalist
+\endrefsection
+\endinput
+

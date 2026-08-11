@@ -27,6 +27,7 @@ dependencies:
   geolocator: ^14.0.2
   sensors_plus: ^7.1.0
   url_launcher: ^6.3.2
+  intl: ^0.20.3
 
 dev_dependencies:
   flutter_test:

@@ -24,11 +24,16 @@ app.get('/', (req, res) => {
   });
 });
 
-app.use('/productos', productosRoutes);
+// Rutas de la API
+app.use('/api/products', productosRoutes); // O '/productos' si así lo manejas en tus controllers
+app.use('/productos', productosRoutes);   // Mantenemos compatibilidad
 app.use('/proveedores', proveedoresRoutes);
 app.use('/usuarios', usuariosRoutes);
 
-// Usar el puerto dinamico asignado por el servidor de hosting o el 3000 por defecto
+// ⚠️ AQUÍ ESTABA EL PROBLEMA: Se agrega la ruta de ventas
+app.use('/api/ventas', ventasRoutes);
+
+// Usar el puerto dinámico asignado por el servidor de hosting o el 3000 por defecto
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`=================================================`);

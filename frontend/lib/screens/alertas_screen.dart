@@ -1,7 +1,6 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import '../services/api_service.dart';
 
 class AlertasScreen extends StatefulWidget {
   const AlertasScreen({super.key});
@@ -19,7 +18,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
   static const Color subtitleColor = Color(0xFF718197);
   static const Color backgroundColor = Colors.white;
 
-  final String apiUrl = 'http://localhost:3000/api/products';
+  final ApiService _apiService = ApiService();
 
   List<Map<String, dynamic>> _productos = [];
   bool _isLoading = true;
@@ -38,17 +37,11 @@ class _AlertasScreenState extends State<AlertasScreen> {
     });
 
     try {
-      final response = await http.get(Uri.parse(apiUrl));
-
-      if (response.statusCode == 200) {
-        final List<dynamic> data = json.decode(response.body);
-        setState(() {
-          _productos = List<Map<String, dynamic>>.from(data);
-          _isLoading = false;
-        });
-      } else {
-        throw Exception('Error al obtener los productos');
-      }
+      final List<dynamic> data = await _apiService.obtenerProductos();
+      setState(() {
+        _productos = List<Map<String, dynamic>>.from(data);
+        _isLoading = false;
+      });
     } catch (e) {
       setState(() {
         _isLoading = false;
@@ -296,7 +289,6 @@ class _AlertasScreenState extends State<AlertasScreen> {
 
         final String unidad = item['unit']?.toString() ?? 'pza';
 
-        // Extracción de datos del proveedor si viene populado como mapa u objeto
         String proveedor = 'Sin Proveedor';
         String telefonoProv = '';
 

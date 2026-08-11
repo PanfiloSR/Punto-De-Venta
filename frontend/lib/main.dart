@@ -9,8 +9,6 @@ import 'screens/login_screen.dart';
 import 'screens/productos_screen.dart';
 import 'screens/ventas_screen.dart';
 import 'screens/proveedores_screen.dart';
-import 'screens/usuarios_screen.dart';
-import 'screens/apartados_screen.dart';
 import 'screens/historial_ventas_screen.dart';
 import 'screens/edicion_rapida_screen.dart';
 import 'screens/alertas_screen.dart';
@@ -266,9 +264,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           physics: const NeverScrollableScrollPhysics(),
           crossAxisSpacing: 14,
           mainAxisSpacing: 14,
-
-          // Mismo tamaño y proporción del dashboard anterior.
-          childAspectRatio: 0.95,
+          childAspectRatio: 0.85,
           children: [
             _moduleCard(
               title: 'Iniciar venta',
@@ -361,36 +357,6 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 );
               },
             ),
-            _moduleCard(
-              title: 'Apartados y fiados',
-              description: 'Consulta operaciones pendientes',
-              icon: Icons.bookmark_added_outlined,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (BuildContext context) {
-                      return const ApartadosScreen();
-                    },
-                  ),
-                );
-              },
-            ),
-            _moduleCard(
-              title: 'Usuarios',
-              description: 'Consulta y administra usuarios',
-              icon: Icons.people_alt_outlined,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (BuildContext context) {
-                      return const UsuariosScreen();
-                    },
-                  ),
-                );
-              },
-            ),
           ],
         );
       },
@@ -411,21 +377,21 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(24),
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 54,
-                height: 54,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
                   icon,
                   color: iconColor,
-                  size: 29,
+                  size: 26,
                 ),
               ),
               const Spacer(),
@@ -435,20 +401,20 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: MyApp.headingColor,
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.w900,
                   height: 1.1,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Color(0xFF718197),
-                  fontSize: 12.5,
-                  height: 1.3,
+                  fontSize: 12,
+                  height: 1.25,
                 ),
               ),
             ],

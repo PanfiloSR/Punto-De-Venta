@@ -39,3 +39,26 @@ backend/package-lock.json
 *.ipr
 *.iws
 .DS_Storegit rm -r --cached .
+
+# Archivos auxiliares y temporales de compilación en LaTeX
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.lof
+*.log
+*.lot
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+*.fls
+*.fdb_latexmk
+
+# Documentos PDF generados
+*.pdf
+
+# Archivos del entorno / sistema
+.DS_Store
+Thumbs.db
+.vscode/

@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose'); // 👈 esta línea faltaba
 const verificarJWT = require('../middleware/verificarJWT');
 const Product = require('../models/Product');
 
