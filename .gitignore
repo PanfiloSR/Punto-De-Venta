@@ -1,50 +1,25 @@
-# Variables privadas
 .env
 .env.*
 !.env.example
-!.env.*.example
-*.local
+**/.env
+**/.env.*
+!**/.env.example
 
-# Secretos, certificados privados y cuentas de servicio
-backend/certs/
-**/service-account*.json
-**/*serviceAccount*.json
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+.dart_tool/
+build/
+.idea/
+
+*.bak
+*.bak_*
+*.respaldo
+*.zip
 *.pem
 *.key
 *.p12
 *.pfx
-*.jks
-android/key.properties
-frontend/android/key.properties
-
-# Node.js
-node_modules/
-npm-debug.log*
-
-# Python
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.huggingface/
-
-# Flutter / Dart
-.dart_tool/
-.flutter-plugins*
-.packages
-.pub-cache/
-.pub/
-build/
-coverage/
-
-# Respaldos y archivos temporales
-*.bak
-*.backup
-*.log
-*.tmp
-*.zip
-*.sql
-*.dump
-.DS_Store
-Thumbs.db
+backend/respaldo_categorias_*/
+backend/server.js.respaldo_*
