@@ -21,6 +21,9 @@ plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     // Subimos a la versión 8.6.0 que requiere tu versión de Flutter
     id("com.android.application") version "8.11.1" apply false
+    // START: FlutterFire Configuration
+    id("com.google.gms.google-services") version("4.4.4") apply false
+    // END: FlutterFire Configuration
     // Kotlin 2.0.20 para mantener compatibilidad fluida
     id("org.jetbrains.kotlin.android") version "2.2.20" apply false
 }

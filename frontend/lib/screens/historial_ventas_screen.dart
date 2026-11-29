@@ -38,6 +38,7 @@ class Venta {
   final String id;
   final String userId;
   final String cliente;
+  final String origen;
   final String tipoPago; // 'Efectivo', 'Transferencia'
   String estatus;        // 'Pagado', 'Fiado', 'Apartado'
   final double total;
@@ -48,6 +49,7 @@ class Venta {
     required this.id,
     required this.userId,
     required this.cliente,
+    required this.origen,
     required this.tipoPago,
     required this.estatus,
     required this.total,
@@ -70,6 +72,7 @@ class Venta {
       id: map['_id']?.toString() ?? map['id']?.toString() ?? '',
       userId: map['user_id']?.toString() ?? '',
       cliente: map['cliente']?.toString() ?? 'Público General',
+      origen: map['origen']?.toString() ?? ((map['order_id']!=null)?'Apartado / Fiado':'Venta directa'),
       tipoPago: map['tipoPago']?.toString() ?? 'Efectivo',
       estatus: map['estatus']?.toString() ?? 'Pagado',
       total: double.tryParse(map['total']?.toString() ?? '0') ?? 0.0,
@@ -174,6 +177,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
+      duration: const Duration(seconds: 3),
               content: Text(
                 'No se pudo guardar el cambio en el servidor. Revisa tu conexión e intenta de nuevo.',
               ),
@@ -191,6 +195,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text('¡Venta marcada como PAGADA con éxito!'),
             backgroundColor: Color(0xFF43A047),
           ),
@@ -200,6 +205,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text('Error al actualizar venta: $e'),
             backgroundColor: Colors.red,
           ),
@@ -222,6 +228,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
     sb.writeln('=== TICKET DE VENTA ===');
     sb.writeln('Fecha: $fechaFormateada');
     sb.writeln('Cliente: ${venta.cliente}');
+    sb.writeln('Tipo de venta: ${venta.origen}');
     sb.writeln('Método: ${venta.tipoPago}');
     sb.writeln('Estatus: ${venta.estatus}');
     sb.writeln('-----------------------');
@@ -251,6 +258,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text('Ingresa un número de 10 dígitos válido.'),
             backgroundColor: Colors.orange,
           ),
@@ -269,6 +277,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
       if (!abierto && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text('No se pudo abrir WhatsApp.'),
             backgroundColor: Colors.red,
           ),
@@ -278,6 +287,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text('Error al abrir WhatsApp: $e'),
             backgroundColor: Colors.red,
           ),

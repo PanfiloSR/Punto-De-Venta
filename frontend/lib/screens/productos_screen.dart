@@ -1,3 +1,7 @@
+import 'dart:convert';
+import '../utils/texto_legible.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:image/image.dart' as img;
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -6,7 +10,8 @@ import '../services/api_service.dart';
 import '../services/scanner_screen.dart';
 
 class ProductosScreen extends StatefulWidget {
-  const ProductosScreen({super.key});
+  const ProductosScreen({super.key, this.soloLectura = false});
+  final bool soloLectura;
 
   @override
   State<ProductosScreen> createState() {
@@ -29,12 +34,39 @@ class _ProductosScreenState extends State<ProductosScreen> {
   List<dynamic> _productos = [];
   List<dynamic> _proveedores = [];
   bool _isLoading = true;
+  final _busqueda = TextEditingController();
+  bool _cuadricula = true;
+  int? _categoriaSeleccionada;
+  static const _categorias = ['Otros','Abarrotes','Bebidas','Lácteos','Botanas y galletas','Limpieza e higiene','Enlatados y salsas'];
+  List<dynamic> get _filtrados => _productos.where((p) {
+    final q=_busqueda.text.trim().toLowerCase();
+    if(_categoriaSeleccionada!=null && int.tryParse('${p['category_id']??1}')!=_categoriaSeleccionada)return false;
+    if(q.isEmpty)return true;
+    return [p['name'],p['brand'],p['bar_code']].any((v)=>'${v??''}'.toLowerCase().contains(q));
+  }).toList();
 
   @override
   void initState() {
     super.initState();
     _cargarProductos();
-    _cargarProveedores();
+    if (!widget.soloLectura) _cargarProveedores();
+  }
+
+  @override void dispose(){_busqueda.dispose();super.dispose();}
+
+  Widget _gridCard(dynamic p){
+    final stock=_numeroSeguro(p['stock']);
+    final price=_numeroSeguro(p['sale_price']);
+    return Card(color:containerColor,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Center(child:_fotoProducto(p['image']?.toString()??'',lado:110)),
+      const SizedBox(height:6),
+      Text(textoLegible(p['name']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,color:headingColor)),
+      Text('Marca: ${textoLegible(p['brand']).isEmpty ? 'Sin marca' : textoLegible(p['brand'])}',maxLines:1,overflow:TextOverflow.ellipsis),
+      Text('Categoría: ${textoLegible(p['categoria'] ?? p['category'] ?? '')}', maxLines:1,overflow:TextOverflow.ellipsis),
+      const Spacer(),Text('Precio: \$${price.toStringAsFixed(2)}'),
+      Text('Stock: $stock'),
+      if(!widget.soloLectura)Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Editar',icon:const Icon(Icons.edit,color:buttonColor),onPressed:()=>_mostrarFormulario(producto:Map<String,dynamic>.from(p)))),
+    ])));
   }
 
   // Helper para procesar Decimal128 o valores numéricos provenientes de MongoDB
@@ -62,6 +94,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text(
               'Error al cargar inventario: $e',
             ),
@@ -116,10 +149,39 @@ class _ProductosScreenState extends State<ProductosScreen> {
     return base13.substring(0, 13);
   }
 
+  // Miniatura compatible con imagenes guardadas en MongoDB y URL HTTPS.
+  Widget _fotoProducto(String imagen, {double lado = 54}) {
+    final icono = Container(
+      width: lado,
+      height: lado,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Icon(Icons.image_outlined, color: buttonColor),
+    );
+    if (imagen.isEmpty) return icono;
+    Widget foto;
+    if (imagen.startsWith('data:image/')) {
+      try {
+        foto = Image.memory(
+          base64Decode(imagen.substring(imagen.indexOf(',') + 1)),
+          width: lado, height: lado, fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => icono,
+        );
+      } catch (_) { return icono; }
+    } else if (imagen.startsWith('https://')) {
+      foto = Image.network(imagen, width: lado, height: lado, fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => icono);
+    } else { return icono; }
+    return ClipRRect(borderRadius: BorderRadius.circular(12), child: foto);
+  }
+
   void _mostrarFormulario({
     Map<String, dynamic>? producto,
   }) {
     final bool esEditar = producto != null;
+    String imagenSeleccionada = producto?['image']?.toString() ?? '';
 
     final TextEditingController nameController = TextEditingController(
       text: esEditar ? producto['name']?.toString() ?? '' : '',
@@ -344,6 +406,69 @@ class _ProductosScreenState extends State<ProductosScreen> {
                         ),
                       ),
                       const SizedBox(height: 20),
+                      // Seleccionar y comprimir foto desde Chrome o Android.
+                      Row(children: [
+                        _fotoProducto(imagenSeleccionada, lado: 86),
+                        const SizedBox(width: 12),
+                        Expanded(child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.add_photo_alternate_outlined),
+                              label: const Text('Agregar / cambiar foto'),
+                              onPressed: guardando ? null : () async {
+                                try {
+                                  final elegido = await FilePicker.platform.pickFiles(
+                                    type: FileType.custom,
+                                    allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
+                                    withData: true,
+                                  );
+                                  if (elegido == null) return;
+                                  final bytes = elegido.files.single.bytes;
+                                  if (bytes == null || bytes.length > 8 * 1024 * 1024) {
+                                    if (dialogContext.mounted) setDialogState(() =>
+                                      errorDialogMensaje = 'Selecciona una imagen de hasta 8 MB.');
+                                    return;
+                                  }
+                                  final original = img.decodeImage(bytes);
+                                  if (original == null) {
+                                    if (dialogContext.mounted) setDialogState(() =>
+                                      errorDialogMensaje = 'No se pudo leer la foto. Prueba con JPG o PNG.');
+                                    return;
+                                  }
+                                  final ancho = original.width > 640 ? 640 : original.width;
+                                  final reducida = img.copyResize(original, width: ancho);
+                                  var comprimida = img.encodeJpg(reducida, quality: 67);
+                                  if (comprimida.length > 350 * 1024) {
+                                    final pequena = img.copyResize(original, width: original.width > 440 ? 440 : original.width);
+                                    comprimida = img.encodeJpg(pequena, quality: 52);
+                                  }
+                                  if (!dialogContext.mounted) return;
+                                  if (comprimida.length > 350 * 1024) {
+                                    setDialogState(() => errorDialogMensaje =
+                                      'La imagen supera 350 KB incluso comprimida. Utiliza otra fotografía.');
+                                    return;
+                                  }
+                                  setDialogState(() {
+                                    imagenSeleccionada = 'data:image/jpeg;base64,${base64Encode(comprimida)}';
+                                    errorDialogMensaje = null;
+                                  });
+                                } catch (e) {
+                                  if (dialogContext.mounted) setDialogState(() =>
+                                    errorDialogMensaje = 'No se pudo seleccionar la fotografía: $e');
+                                }
+                              },
+                            ),
+                            if (imagenSeleccionada.isNotEmpty)
+                              TextButton.icon(
+                                onPressed: guardando ? null : () => setDialogState(() => imagenSeleccionada = ''),
+                                icon: const Icon(Icons.delete_outline, size: 18),
+                                label: const Text('Quitar foto'),
+                              ),
+                          ],
+                        )),
+                      ]),
+                      const SizedBox(height: 10),
                       const Text(
                         'Información general',
                         style: TextStyle(
@@ -729,6 +854,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
                       'brand': brandController.text.trim(),
                       'bar_code': codigoFinal,
                       'description': descriptionController.text.trim(),
+                      'image': imagenSeleccionada,
                       'sale_price': double.tryParse(
                             salePriceController.text,
                           ) ??
@@ -788,6 +914,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
 
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
+      duration: const Duration(seconds: 3),
                           content: Text(
                             esEditar
                                 ? '¡Producto actualizado!'
@@ -984,6 +1111,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text(
               'Producto eliminado del inventario',
             ),
@@ -994,6 +1122,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text(
               'Error al eliminar en el backend (revisa la consola de Flutter)',
             ),
@@ -1030,13 +1159,28 @@ class _ProductosScreenState extends State<ProductosScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: _isLoading
+      body: Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1360),child:Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(16,8,16,4),child:TextField(
+          controller:_busqueda,onChanged:(_)=>setState((){}),
+          decoration:InputDecoration(hintText:'Buscar por nombre, marca o código',prefixIcon:const Icon(Icons.search),
+            suffixIcon:IconButton(tooltip:'Limpiar búsqueda',onPressed:(){_busqueda.clear();setState((){});},icon:const Icon(Icons.close)),
+            filled:true,fillColor:containerColor,border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none)))),
+        SizedBox(height:49,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:14),children:[
+          Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:const Text('Todas'),selected:_categoriaSeleccionada==null,onSelected:(_)=>setState(()=>_categoriaSeleccionada=null))),
+          ...List.generate(_categorias.length,(i)=>Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:Text(_categorias[i]),selected:_categoriaSeleccionada==i+1,onSelected:(_)=>setState(()=>_categoriaSeleccionada=i+1)))),
+        ])),
+        Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[
+          Text('${_filtrados.length} productos'),const Spacer(),
+          IconButton(tooltip:'Vista lista',onPressed:()=>setState(()=>_cuadricula=false),icon:Icon(Icons.view_list,color:!_cuadricula?buttonColor:subtitleColor)),
+          IconButton(tooltip:'Vista cuadrícula',onPressed:()=>setState(()=>_cuadricula=true),icon:Icon(Icons.grid_view,color:_cuadricula?buttonColor:subtitleColor)),
+        ])),
+        Expanded(child: _isLoading
           ? const Center(
               child: CircularProgressIndicator(
                 color: buttonColor,
               ),
             )
-          : _productos.isEmpty
+          : _filtrados.isEmpty
               ? const Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
@@ -1062,14 +1206,19 @@ class _ProductosScreenState extends State<ProductosScreen> {
                     ),
                   ),
                 )
-              : ListView.separated(
+              : _cuadricula ? LayoutBuilder(builder:(context,c){
+                  final count=c.maxWidth>1100?5:c.maxWidth>700?4:c.maxWidth>450?2:1;
+                  return GridView.builder(padding:const EdgeInsets.fromLTRB(12,10,12,100),itemCount:_filtrados.length,
+                    gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:count,mainAxisExtent:340,crossAxisSpacing:8,mainAxisSpacing:8),
+                    itemBuilder:(_,i)=>_gridCard(_filtrados[i]));
+                }) : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(
                     20,
                     14,
                     20,
                     100,
                   ),
-                  itemCount: _productos.length,
+                  itemCount: _filtrados.length,
                   separatorBuilder: (
                     BuildContext context,
                     int index,
@@ -1080,7 +1229,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
                     BuildContext context,
                     int index,
                   ) {
-                    final dynamic producto = _productos[index];
+                    final dynamic producto = _filtrados[index];
 
                     final String nombre =
                         (producto['name'] ?? 'Sin nombre').toString();
@@ -1141,15 +1290,9 @@ class _ProductosScreenState extends State<ProductosScreen> {
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(16),
                             ),
-                            child: Icon(
-                              producto['is_fractional'] == true
-                                  ? Icons.scale_outlined
-                                  : Icons.inventory_2_outlined,
-                              color: estaVencido
-                                  ? Colors.redAccent
-                                  : stockBajo
-                                      ? Colors.orange
-                                      : buttonColor,
+                            child: _fotoProducto(
+                              producto['image']?.toString() ?? '',
+                              lado: 54,
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -1158,7 +1301,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  marca.isEmpty ? nombre : '$nombre ($marca)',
+                                  textoLegible(nombre),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -1167,6 +1310,11 @@ class _ProductosScreenState extends State<ProductosScreen> {
                                     fontWeight: FontWeight.w900,
                                   ),
                                 ),
+                                const SizedBox(height: 4),
+                                Text('Marca: ${marca.isEmpty ? 'Sin marca' : textoLegible(marca)}',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                                Text('Categoría: ${textoLegible(producto['categoria'] ?? producto['category'] ?? '')}',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
                                 const SizedBox(height: 5),
                                 Row(
                                   children: [
@@ -1227,7 +1375,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
                             ),
                           ),
                           const SizedBox(width: 7),
-                          Column(
+                          if (!widget.soloLectura) Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               SizedBox(
@@ -1274,8 +1422,9 @@ class _ProductosScreenState extends State<ProductosScreen> {
                       ),
                     );
                   },
-                ),
-      floatingActionButton: FloatingActionButton.extended(
+                )),
+        ]))),
+      floatingActionButton: widget.soloLectura ? null : FloatingActionButton.extended(
         onPressed: () {
           _mostrarFormulario();
         },

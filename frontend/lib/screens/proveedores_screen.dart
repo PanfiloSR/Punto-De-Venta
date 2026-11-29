@@ -18,6 +18,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
   static const Color containerColor = Color(0xFFE9F1FA);
   static const Color subtitleColor = Color(0xFF687A90);
   static const Color backgroundColor = Colors.white;
+  bool _vistaCuadricula=false;
 
   final ApiService _apiService = ApiService();
 
@@ -45,6 +46,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text(
               'Error al cargar proveedores: $e',
             ),
@@ -245,6 +247,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                     if (nombre.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
+      duration: const Duration(seconds: 3),
                           content: Text(
                             'El nombre de la empresa es obligatorio',
                           ),
@@ -256,6 +259,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                     if (telefono.isEmpty && email.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
+      duration: const Duration(seconds: 3),
                           content: Text(
                             'Ingresa al menos un teléfono '
                             '(10 dígitos) o correo.',
@@ -269,6 +273,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                     if (telefono.isNotEmpty && telefono.length < 10) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
+      duration: const Duration(seconds: 3),
                           content: Text(
                             'El teléfono debe tener '
                             '10 dígitos exactos.',
@@ -302,6 +307,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
 
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
+      duration: const Duration(seconds: 3),
                             content: Text(
                               esEditar
                                   ? '¡Proveedor actualizado!'
@@ -312,6 +318,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                       } else {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
+      duration: const Duration(seconds: 3),
                             content: Text(
                               'Error al guardar en el backend (revisa la consola de Flutter)',
                             ),
@@ -403,6 +410,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text('Proveedor eliminado'),
           ),
         );
@@ -411,6 +419,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text('Error al eliminar en el backend'),
           ),
         );
@@ -435,6 +444,8 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
           ),
         ),
         actions: [
+          IconButton(tooltip:'Vista lista',onPressed:()=>setState(()=>_vistaCuadricula=false),icon:Icon(Icons.view_list,color:!_vistaCuadricula?buttonColor:headingColor)),
+          IconButton(tooltip:'Tarjetas compactas',onPressed:()=>setState(()=>_vistaCuadricula=true),icon:Icon(Icons.grid_view,color:_vistaCuadricula?buttonColor:headingColor)),
           IconButton(
             icon: const Icon(
               Icons.refresh_rounded,
@@ -445,7 +456,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: _isLoading
+      body: Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1260),child:_isLoading
           ? const Center(
               child: CircularProgressIndicator(
                 color: buttonColor,
@@ -477,7 +488,20 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                     ),
                   ),
                 )
-              : ListView.separated(
+              : _vistaCuadricula ? LayoutBuilder(builder:(ctx,c){
+                  final count=c.maxWidth>1150?5:c.maxWidth>750?3:c.maxWidth>500?2:1;
+                  return GridView.builder(padding:const EdgeInsets.all(15),itemCount:_proveedores.length,
+                    gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:count,mainAxisExtent:168,crossAxisSpacing:10,mainAxisSpacing:10),
+                    itemBuilder:(ctx,i){
+                      final p=Map<String,dynamic>.from(_proveedores[i]);
+                      return Card(color:containerColor,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                        Row(children:[const Icon(Icons.local_shipping_outlined,color:buttonColor,size:28),const Spacer(),IconButton(tooltip:'Editar proveedor',onPressed:()=>_mostrarFormulario(proveedor:p),icon:const Icon(Icons.edit_outlined,color:buttonColor))]),
+                        Text('${p['name']??'Proveedor'}',maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,color:headingColor)),
+                        Text('${p['contact_name']??''}',maxLines:1,overflow:TextOverflow.ellipsis),
+                        Text('${p['phone']??''}',maxLines:1,overflow:TextOverflow.ellipsis),
+                      ])));
+                    });
+                }) : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(
                     20,
                     14,
@@ -622,7 +646,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                       ),
                     );
                   },
-                ),
+                ))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
           _mostrarFormulario();

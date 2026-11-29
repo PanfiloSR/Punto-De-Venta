@@ -11,17 +11,19 @@ class ApiService {
   /// cual sin tener que repetir el parseo del error en cada pantalla.
   String? ultimoError;
 
-  // ⚠️ REEMPLAZA LA IP POR LA QUE CORRESPONDA A TU ENTORNO O NGROK
+  // En Chrome local se utiliza el backend local; Android conserva Render.
+  // Para otros despliegues se puede indicar --dart-define=API_BASE_URL=...
   String get _baseUrl {
-    // URL fija de Render — ya no depende de tu red WiFi ni de tu laptop
-    // encendida. Funciona igual en casa, en la escuela, o donde sea.
+    const configurada = String.fromEnvironment('API_BASE_URL');
+    if (configurada.isNotEmpty) return configurada.replaceAll(RegExp(r'/+$'), '');
+    if (kIsWeb) return 'http://localhost:3000';
     return 'https://puntodeventabackend.onrender.com';
   }
 
   final Dio _dio = Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 60),
     ),
   );
 
@@ -90,6 +92,23 @@ class ApiService {
     return e.toString();
   }
 
+  // El perfil y los permisos se consultan siempre al servidor.
+  // No se confía en roles guardados en Flutter.
+  Future<Map<String, dynamic>> obtenerMiPerfil() async {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw StateError('No se encontró una sesión de Firebase activa.');
+    }
+    final response = await _dio.get(
+      '$_baseUrl/usuarios/me',
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+    );
+    if (response.data is! Map) {
+      throw StateError('El backend devolvió un perfil inválido.');
+    }
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   // ============================================================
   // MÓDULO DE PRODUCTOS (CRUD + VENTA) con soporte Offline-First
   // ============================================================
@@ -104,7 +123,9 @@ class ApiService {
 
       if (response.statusCode == 200) {
         final productos = List<Map<String, dynamic>>.from(response.data);
-        await _localDb.upsertProducts(productos);
+        if (!kIsWeb) {
+          await _localDb.upsertProducts(productos);
+        }
         debugPrint("✅ Productos cargados exitosamente desde MongoDB Atlas");
         return productos;
       }
@@ -112,6 +133,11 @@ class ApiService {
       _logDioError('obtenerProductos', e);
     }
 
+    if (kIsWeb) {
+      // SQLite no está disponible en Chrome; no ocultar fallos de red con un fallback.
+      debugPrint("⚠️ No se pudieron cargar productos desde la API en Chrome.");
+      return [];
+    }
     debugPrint("📦 Cargando productos desde LocalDb (modo offline)...");
     return await _localDb.getLocalProducts();
   }
@@ -129,7 +155,7 @@ class ApiService {
     } catch (e) {
       _logDioError('crearProducto', e);
       ultimoError = _mensajeAmigable(e);
-      if (e is DioException && e.response == null) {
+      if (!kIsWeb && e is DioException && e.response == null) {
         await _localDb.enqueue('product', 'create', datosProducto.toString());
       }
       return false;
@@ -152,7 +178,7 @@ class ApiService {
     } catch (e) {
       _logDioError('actualizarProducto', e);
       ultimoError = _mensajeAmigable(e);
-      if (e is DioException && e.response == null) {
+      if (!kIsWeb && e is DioException && e.response == null) {
         await _localDb.enqueue(
             'product', 'update', {'_id': id, ...datosProducto}.toString());
       }
@@ -246,7 +272,9 @@ class ApiService {
     try {
       final headers = await _getHeaders();
       final response = await _dio.get(
-        '$_baseUrl/api/ventas',
+        (const bool.fromEnvironment('PG_HISTORIAL_UNIFICADO', defaultValue: false)
+            ? '$_baseUrl/api/postgres/compat/historial'
+            : '$_baseUrl/api/ventas'),
         options: Options(headers: headers),
       );
 
@@ -261,27 +289,24 @@ class ApiService {
     }
   }
 
-  /// Guarda una nueva venta completa en MongoDB Atlas
+  /// Registra venta + descuento de stock en una única transacción backend.
+  /// Ante un fallo de red no se confirma la venta ni se encola: el usuario
+  /// puede reintentar con el mismo request_id para prevenir duplicados.
   Future<bool> crearVenta(Map<String, dynamic> datosVenta) async {
     try {
       final headers = await _getHeaders();
       final response = await _dio.post(
         '$_baseUrl/api/ventas',
         data: datosVenta,
-        options: Options(headers: headers),
+        options: Options(headers: headers, receiveTimeout: const Duration(seconds: 30)),
       );
-
-      if (response.statusCode == 201 || response.statusCode == 200) {
-        debugPrint("✅ Venta registrada exitosamente en MongoDB Atlas");
-        return true;
-      }
+      ultimoError = null;
+      return response.statusCode == 201 || response.statusCode == 200;
     } catch (e) {
       _logDioError('crearVenta', e);
-      if (e is DioException && e.response == null) {
-        await _localDb.enqueue('sale', 'create', datosVenta.toString());
-      }
+      ultimoError = _mensajeAmigable(e);
+      return false;
     }
-    return false;
   }
 
   /// Actualiza el estatus de una venta existente (ej. de 'Fiado' o 'Apartado' a 'Pagado')
@@ -324,7 +349,9 @@ class ApiService {
       );
       if (response.statusCode == 200) {
         final proveedores = List<dynamic>.from(response.data);
-        await _localDb.upsertProviders(proveedores);
+        if (!kIsWeb) {
+          await _localDb.upsertProviders(proveedores);
+        }
         debugPrint("✅ Proveedores cargados exitosamente desde MongoDB Atlas");
         return proveedores;
       }
@@ -332,6 +359,10 @@ class ApiService {
       _logDioError('obtenerProveedores', e);
     }
 
+    if (kIsWeb) {
+      debugPrint("⚠️ No se pudieron cargar proveedores desde la API en Chrome.");
+      return [];
+    }
     debugPrint("📦 Cargando proveedores desde LocalDb (modo offline)...");
     return await _localDb.getLocalProviders();
   }
@@ -347,7 +378,7 @@ class ApiService {
       return response.statusCode == 201 || response.statusCode == 200;
     } catch (e) {
       _logDioError('crearProveedor', e);
-      if (e is DioException && e.response == null) {
+      if (!kIsWeb && e is DioException && e.response == null) {
         await _localDb.enqueue('provider', 'create', datosProveedor.toString());
       }
       return false;
@@ -368,7 +399,7 @@ class ApiService {
       return response.statusCode == 200;
     } catch (e) {
       _logDioError('actualizarProveedor', e);
-      if (e is DioException && e.response == null) {
+      if (!kIsWeb && e is DioException && e.response == null) {
         await _localDb.enqueue(
             'provider', 'update', {'_id': id, ...datosProveedor}.toString());
       }

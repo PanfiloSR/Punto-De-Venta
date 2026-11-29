@@ -94,6 +94,7 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
     if (_cargandoProductos) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
+      duration: const Duration(seconds: 3),
           content: Text('⏳ Aún se están cargando los productos.'),
           backgroundColor: Colors.orange,
           behavior: SnackBarBehavior.floating,
@@ -131,6 +132,7 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+      duration: const Duration(seconds: 3),
           content: Text(
             '❌ El producto con código '
             '"$codigoLimpio" no existe.',
@@ -158,6 +160,7 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
     if (nuevoStock == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+      duration: const Duration(seconds: 3),
           content: const Text(
             '⚠️ Ingresa una cantidad de stock válida.',
           ),
@@ -205,6 +208,7 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+      duration: const Duration(seconds: 3),
           content: const Text(
             '✅ Cambios guardados correctamente',
           ),
@@ -218,6 +222,7 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+      duration: const Duration(seconds: 3),
           content: const Text(
             '❌ No se pudieron guardar los cambios. Revisa tu conexión.',
           ),

@@ -2,7 +2,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import 'productos_screen.dart';
+import '../main.dart';
+import 'cliente_screen.dart';
+import 'registro_cliente_screen.dart';
+import '../services/api_service.dart';
+import 'package:dio/dio.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -82,27 +86,35 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
 
+      // El backend valida el JWT y obtiene el rol directamente desde MongoDB.
+      final perfil = await ApiService().obtenerMiPerfil();
+      final dynamic role = perfil['role_id'];
+      final String rol = role is Map
+          ? (role['name'] ?? '').toString()
+          : '';
+      if (rol.isEmpty) {
+        throw StateError('La cuenta no tiene un rol asignado en MongoDB.');
+      }
+
       if (!mounted) {
         return;
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
+      duration: const Duration(seconds: 3),
           content: Text(
             'Inicio de sesión exitoso.',
           ),
         ),
       );
 
-      // Se conserva la funcionalidad actual:
-      // después del login abre ProductosScreen.
-      Navigator.pushReplacement(
+      Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
-          builder: (BuildContext context) {
-            return const ProductosScreen();
-          },
+          builder: (BuildContext context) => rol.toLowerCase() == 'cliente' ? const ClienteScreen() : MainMenuScreen(rol: rol),
         ),
+        (Route<dynamic> route) => false,
       );
     } on FirebaseAuthException catch (error) {
       if (!mounted) {
@@ -112,14 +124,21 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _errorMessage = _mapFirebaseError(error);
       });
-    } catch (_) {
-      if (!mounted) {
-        return;
+    } catch (error) {
+      if (!mounted) return;
+      String mensaje = 'No se pudo verificar tu perfil en el servidor.';
+      if (error is DioException) {
+        if (error.response?.statusCode == 403) {
+          mensaje = 'Tu cuenta no tiene un perfil o rol asignado en MongoDB.';
+        } else if (error.response?.statusCode == 401) {
+          mensaje = 'El servidor no reconoce el token de Firebase. Revisa el proyecto configurado.';
+        } else if (error.response == null) {
+          mensaje = 'No se pudo conectar con el backend Node.js.';
+        }
+      } else if (error is StateError) {
+        mensaje = error.message.toString();
       }
-
-      setState(() {
-        _errorMessage = 'Ocurrió un error inesperado. Intenta nuevamente.';
-      });
+      setState(() => _errorMessage = mensaje);
     } finally {
       if (mounted) {
         setState(() {
@@ -465,6 +484,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
               ),
+            ),
+            const SizedBox(height: 14),
+            TextButton.icon(
+              onPressed: _isLoading ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegistroClienteScreen())),
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              label: const Text('Crear cuenta para consultar productos'),
             ),
           ],
         ),

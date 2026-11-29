@@ -8,6 +8,9 @@ const ProductSchema = new mongoose.Schema({
 
   description: { type: String },
 
+  image: { type: String, default: '' },
+  reserved_stock: { type: Number, default: 0, min: 0 }, // Unidades preparadas sin entregar.
+
   // Merma/perecedero -> margen sugerido 20% (F8 del SRS) en vez de 15%
   is_waste_susceptible: { type: Boolean, default: false },
 

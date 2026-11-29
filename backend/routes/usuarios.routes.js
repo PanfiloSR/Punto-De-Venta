@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const verificarJWT = require('../middleware/verificarJWT');
 const User = require('../models/User');
+const permitirRoles = require('../middleware/permitirRoles');
+require('../models/Role');
 
 // Trae el perfil del usuario autenticado actualmente
 router.get('/me', verificarJWT, async (req, res) => {
@@ -9,6 +11,8 @@ router.get('/me', verificarJWT, async (req, res) => {
   if (!user) return res.status(404).json({ error: "Perfil no registrado en la app" });
   res.status(200).json(user);
 });
+
+router.use(permitirRoles('Administrador','Superadministrador'));
 
 // Lista todos los usuarios registrados en la app (para la pantalla de administración)
 router.get('/', verificarJWT, async (req, res) => {

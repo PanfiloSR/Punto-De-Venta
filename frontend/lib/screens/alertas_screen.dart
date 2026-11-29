@@ -57,6 +57,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
     if (telefonoLimpio.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+      duration: const Duration(seconds: 3),
           content: const Text(
             '❌ El proveedor no tiene un número válido.',
           ),
@@ -87,6 +88,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+      duration: const Duration(seconds: 3),
           content: const Text(
             'No se pudo abrir la aplicación de contactos/teléfono.',
           ),

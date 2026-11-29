@@ -48,6 +48,7 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+      duration: const Duration(seconds: 3),
             content: Text(
               'Error al cargar usuarios: $e',
             ),
@@ -252,6 +253,7 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
 
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
+      duration: const Duration(seconds: 3),
                         content: Text(
                           '¡Usuario actualizado!',
                         ),
@@ -260,6 +262,7 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
+      duration: const Duration(seconds: 3),
                         content: Text(
                           'Error al actualizar usuario',
                         ),
