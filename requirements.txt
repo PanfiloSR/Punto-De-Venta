@@ -1,0 +1,10 @@
+# Dependencias directas del microservicio Python (Python 3.11 recomendado).
+# Las dependencias transitivas (torch, transformers, numpy, etc.) se instalan
+# automaticamente al instalar sentence-transformers.
+fastapi>=0.110,<1
+uvicorn[standard]>=0.29,<1
+psycopg[binary]>=3.1,<4
+python-dotenv>=1,<2
+pymongo>=4.7,<5
+sentence-transformers>=3,<7
+groq>=0.20,<2

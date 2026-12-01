@@ -7,7 +7,7 @@ import '../screens/ventas_screen.dart';
 class ShakeService {
   static StreamSubscription<UserAccelerometerEvent>? _subscription;
   static DateTime _lastShakeTime = DateTime.now();
-  static const double _shakeThreshold = 15.0; // Sensibilidad de fuerza g
+  static const double _shakeThreshold = 10.0; // Sensibilidad de fuerza g
   static const Duration _cooldown = Duration(milliseconds: 1000); // Debounce
 
   /// Inicia la escucha del acelerómetro

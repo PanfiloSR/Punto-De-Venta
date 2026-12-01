@@ -1,5 +1,7 @@
 const express = require('express');
 const router = express.Router();
+const permitirRoles = require('../middleware/permitirRoles');
+router.use(permitirRoles('Administrador','Superadministrador'));
 const verificarJWT = require('../middleware/verificarJWT');
 const Provider = require('../models/Provider');
 

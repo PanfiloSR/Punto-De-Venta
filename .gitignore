@@ -1,10 +1,9 @@
-# ==========================================
-# 🛑 ARCHIVOS DE CONFIGURACIÓN Y SECRETOS
-# ==========================================
-backend/serviceAccountKey.json
 .env
-*.log
-repomix-output.xml
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 
 # ==========================================
 # 🟢 BACKEND Y RAÍZ (Node.js)
