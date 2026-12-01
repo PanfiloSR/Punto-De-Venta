@@ -144,6 +144,7 @@ app.use(
 
 app.use("/api/fastapi", fastapiRoutes);
 app.use('/api/agente', require('./routes/agente.routes'));
+app.use('/api/openfoodfacts', require('./routes/openfoodfacts.routes'));
 
 
 // ==========================================

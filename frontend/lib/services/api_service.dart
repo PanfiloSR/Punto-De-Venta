@@ -142,6 +142,31 @@ class ApiService {
     return await _localDb.getLocalProducts();
   }
 
+    /// Consulta Open Food Facts a través de NUESTRO backend (no directo).
+  /// Devuelve:
+  ///  - un mapa con 'encontrado': true/false cuando la consulta funcionó,
+  ///  - null si hubo un error (el mensaje queda en [ultimoError]).
+  Future<Map<String, dynamic>?> consultarOpenFoodFacts(String codigo) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.get(
+        '$_baseUrl/api/openfoodfacts/${Uri.encodeComponent(codigo)}',
+        options: Options(
+          headers: headers,
+          receiveTimeout: const Duration(seconds: 15),
+        ),
+      );
+      ultimoError = null;
+      if (response.statusCode == 200 && response.data is Map) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+    } catch (e) {
+      _logDioError('consultarOpenFoodFacts', e);
+      ultimoError = _mensajeAmigable(e);
+    }
+    return null;
+  }
+
   Future<bool> crearProducto(Map<String, dynamic> datosProducto) async {
     try {
       final headers = await _getHeaders();
