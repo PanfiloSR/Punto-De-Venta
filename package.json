@@ -1,0 +1,24 @@
+{
+  "name": "punto-de-venta",
+  "version": "1.0.0",
+  "description": "Sistema de punto de venta para una tienda de abarrotes, desarrollado con **Flutter (Web y Android)**, **Node.js/Express**, **FastAPI**, **PostgreSQL en Supabase**, **MongoDB Atlas**, **Firebase Authentication** e inteligencia artificial mediante **Groq** y **MongoDB Atlas Vector Search**.",
+  "main": "index.js",
+  "scripts": {
+    "start": "concurrently -n \"BACK,IA,FRONT\" -c \"green,yellow,cyan\" \"cd backend && node server.js\" \"cd microservicio-python && venv/Scripts/activate && python main.py\" \"cd frontend && flutter run -d chrome\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PanfiloSR/Punto-De-Venta.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/PanfiloSR/Punto-De-Venta/issues"
+  },
+  "homepage": "https://github.com/PanfiloSR/Punto-De-Venta#readme",
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  }
+}

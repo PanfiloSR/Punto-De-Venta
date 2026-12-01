@@ -7,15 +7,15 @@ backend/serviceAccountKey.json
 repomix-output.xml
 
 # ==========================================
-# 🟢 BACKEND (Node.js)
+# 🟢 BACKEND Y RAÍZ (Node.js)
 # ==========================================
-backend/node_modules/
+node_modules/
+**/node_modules/
 backend/package-lock.json
 
 # ==========================================
 # 💙 FRONTEND (Flutter / Dart)
 # ==========================================
-# Al usar **/ ignoramos la carpeta sin importar en qué subnivel esté
 **/build/
 **/.dart_tool/
 **/.pub-cache/
@@ -38,4 +38,4 @@ backend/package-lock.json
 *.iml
 *.ipr
 *.iws
-.DS_Storegit rm -r --cached .
+.DS_Store
