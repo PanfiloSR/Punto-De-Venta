@@ -2,6 +2,7 @@
 const express=require('express');const router=express.Router();const A=require('../services/pgAdaptador');
 const permitirRoles=require('../middleware/permitirRoles');
 const Sale=require('../models/Sale');
+const { reflejarVentaPorRequestId, iniciarProyeccionVentasMongo } = require('../services/proyeccionVentasMongo');
 const personal=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado');
 const lectura=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado','Consultor');
 const dinero=x=>Number(x).toFixed(2);
@@ -13,7 +14,8 @@ router.get('/',...lectura,async(req,res)=>{try{
  const [legacy,modern]=await Promise.all([Sale.find().lean(),pgVentas()]);const keys=new Set(modern.map(x=>x.request_id));
  res.json([...legacy.filter(v=>!v.request_id||!keys.has(v.request_id)),...modern].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
 }catch(e){A.error(res,e);}});
-router.post('/',...personal,(req,res)=>A.transaccion(res,async(db)=>{
+router.post('/',...personal,async(req,res)=>{
+ await A.transaccion(res,async(db)=>{
  if(req.body?.estatus&&req.body.estatus!=='Pagado')A.fail(400,'Los fiados y apartados se registran en Solicitudes.');
  const requestId=String(req.body?.request_id||'').trim().slice(0,120);
  if(!requestId)A.fail(400,'Falta request_id.');const pago=String(req.body.tipoPago||'Efectivo');
@@ -40,7 +42,16 @@ router.post('/',...personal,(req,res)=>A.transaccion(res,async(db)=>{
  await db.query(`INSERT INTO movimientos_inventario_pg(producto_id,tipo,delta_stock,referencia,usuario_firebase)VALUES($1,'VENTA',$2,$3,$4)`,[p.id,-q,requestId,req.user.uid]);
  detalle.push({product_id:`pg:${p.id}`,name:p.nombre,price:A.num(p.precio_venta),quantity:q,total:sub});}
  return {_id:`pg:${sale.rows[0].id}`,request_id:requestId,user_id:req.user.uid,estatus:'Pagado',tipoPago:pago,cliente:sale.rows[0].cliente,total,items:detalle,createdAt:sale.rows[0].creado_en};
-},201));
+},201);
+ // PostgreSQL ya hizo COMMIT. Mongo es una proyección; si falla, no se revierte
+ // la venta ni se vuelve a descontar stock. La conciliación la recuperará.
+ if (res.statusCode === 201 && req.body?.request_id) {
+   const id = String(req.body.request_id).trim().slice(0,120);
+   void reflejarVentaPorRequestId(id)
+     .then(r => { if (r.creada) console.log('[B2] Venta reflejada en MongoDB.'); })
+     .catch(e => console.error('[B2] Proyección pendiente de reintento:', e.message));
+ }
+});
 router.patch('/:id/pagar',...personal,(req,res)=>A.transaccion(res,async(db)=>{
  const s=String(req.params.id);
  if(!s.startsWith('pg:')){
@@ -57,4 +68,6 @@ router.patch('/:id/pagar',...personal,(req,res)=>A.transaccion(res,async(db)=>{
  await db.query("UPDATE reservas_pg SET estatus='Pagado',metodo_pago=$2,pagado_en=NOW(),actualizado_en=NOW() WHERE venta_id=$1",[id,metodo]);
  return {mensaje:'Venta pagada sin segundo descuento',venta:{_id:`pg:${id}`,estatus:'Pagado'}};
 }));
+// Se inicia solo cuando Node trabaja en el modo PostgreSQL del proyecto.
+if (process.env.PG_CORTE_HABILITADO === 'true') iniciarProyeccionVentasMongo();
 module.exports=router;
