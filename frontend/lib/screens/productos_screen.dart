@@ -239,7 +239,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
     // la barrera gris semitransparente del diálogo modal.
     String? errorDialogMensaje;
     bool guardando = false;
-
+    bool buscandoOff = false;
     void recalcularPrecioVenta(
       String costoText,
       bool esMerma,
@@ -255,6 +255,112 @@ class _ProductosScreenState extends State<ProductosScreen> {
           salePriceController.text = precioSugerido.toStringAsFixed(2);
         });
       }
+    }
+
+        // Consulta Open Food Facts y, si el usuario acepta, precarga el formulario.
+    Future<void> sugerirDesdeOpenFoodFacts(
+      BuildContext dialogContext,
+      StateSetter setDialogState,
+    ) async {
+      final String codigo = barCodeController.text.trim();
+
+      // 1) Validar antes de llamar al servidor.
+      if (!RegExp(r'^\d{8,14}$').hasMatch(codigo)) {
+        setDialogState(() {
+          errorDialogMensaje =
+              'Escribe o escanea un código de 8 a 14 dígitos para buscar.';
+        });
+        return;
+      }
+
+      // 2) Si ya existe en el inventario, no tiene caso consultar fuera.
+      final bool yaExiste = _productos.any((p) =>
+          p['bar_code']?.toString() == codigo &&
+          p['_id']?.toString() != producto?['_id']?.toString());
+      if (yaExiste) {
+        setDialogState(() {
+          errorDialogMensaje = 'Ya existe un producto con ese código de barras.';
+        });
+        return;
+      }
+
+      // 3) Consultar (a través de nuestro backend).
+      setDialogState(() {
+        buscandoOff = true;
+        errorDialogMensaje = null;
+      });
+      final Map<String, dynamic>? datos =
+          await _apiService.consultarOpenFoodFacts(codigo);
+      if (!dialogContext.mounted) return;
+      setDialogState(() => buscandoOff = false);
+
+      // 4) Fallos: nunca bloquean el alta manual.
+      if (datos == null) {
+        setDialogState(() {
+          errorDialogMensaje = _apiService.ultimoError ??
+              'No se pudo consultar Open Food Facts. Captura los datos manualmente.';
+        });
+        return;
+      }
+      if (datos['encontrado'] != true) {
+        setDialogState(() {
+          errorDialogMensaje =
+              'Open Food Facts no tiene este código. Captura los datos manualmente.';
+        });
+        return;
+      }
+
+      // 5) Pedir confirmación: nunca se aplica nada sin que el usuario acepte.
+      final bool? aplicar = await showDialog<bool>(
+        context: dialogContext,
+        builder: (BuildContext ctx) => AlertDialog(
+          title: const Text('Producto encontrado'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Nombre: ${datos['nombre']}'),
+              if ((datos['marca'] ?? '').toString().isNotEmpty)
+                Text('Marca: ${datos['marca']}'),
+              if ((datos['cantidad'] ?? '').toString().isNotEmpty)
+                Text('Contenido: ${datos['cantidad']}'),
+              const SizedBox(height: 10),
+              const Text(
+                'Datos de Open Food Facts (licencia ODbL). '
+                'Podrás editarlos antes de guardar.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Descartar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Aplicar datos'),
+            ),
+          ],
+        ),
+      );
+      if (aplicar != true || !dialogContext.mounted) return;
+
+      // 6) Precargar el formulario (el usuario aún puede editar todo).
+      setDialogState(() {
+        nameController.text = (datos['nombre'] ?? '').toString();
+        final String marca = (datos['marca'] ?? '').toString();
+        if (marca.isNotEmpty) brandController.text = marca;
+        final String cantidad = (datos['cantidad'] ?? '').toString();
+        if (cantidad.isNotEmpty && descriptionController.text.trim().isEmpty) {
+          descriptionController.text = cantidad;
+        }
+        final String imagen = (datos['imagen_url'] ?? '').toString();
+        if (imagen.isNotEmpty && imagenSeleccionada.isEmpty) {
+          imagenSeleccionada = imagen; // no pisa una foto que ya elegiste
+        }
+        errorDialogMensaje = null;
+      });
     }
 
     showDialog<void>(
@@ -787,6 +893,13 @@ class _ProductosScreenState extends State<ProductosScreen> {
                                 setDialogState(() {
                                   barCodeController.text = scannedCode;
                                 });
+                                // Solo en alta, y si aún no escribiste el nombre.
+                                if (!esEditar &&
+                                    nameController.text.trim().isEmpty &&
+                                    dialogContext.mounted) {
+                                  await sugerirDesdeOpenFoodFacts(
+                                      dialogContext, setDialogState);
+                                }
                               }
                             },
                           ),
@@ -803,6 +916,26 @@ class _ProductosScreenState extends State<ProductosScreen> {
                             },
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: buscandoOff
+                              ? null
+                              : () => sugerirDesdeOpenFoodFacts(
+                                  dialogContext, setDialogState),
+                          icon: buscandoOff
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.cloud_download_outlined, size: 18),
+                          label: Text(buscandoOff
+                              ? 'Buscando...'
+                              : 'Buscar datos en Open Food Facts'),
+                        ),
                       ),
                     ],
                   ),

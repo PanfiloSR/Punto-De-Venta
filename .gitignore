@@ -5,21 +5,36 @@
 **/.env.*
 !**/.env.example
 
-.venv/
+# ==========================================
+# 🟢 BACKEND Y RAÍZ (Node.js)
+# ==========================================
 node_modules/
-__pycache__/
-*.pyc
-.dart_tool/
-build/
-.idea/
+**/node_modules/
+backend/package-lock.json
 
-*.bak
-*.bak_*
-*.respaldo
-*.zip
-*.pem
-*.key
-*.p12
-*.pfx
-backend/respaldo_categorias_*/
-backend/server.js.respaldo_*
+# ==========================================
+# 💙 FRONTEND (Flutter / Dart)
+# ==========================================
+**/build/
+**/.dart_tool/
+**/.pub-cache/
+**/.pub/
+**/.flutter-plugins-dependencies
+**/coverage/
+
+# Android / iOS temporal files
+**/android/.gradle/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/ios/Pods/
+**/ios/.symlinks/
+
+# ==========================================
+# 💻 IDEs y Editores (VS Code / Android Studio)
+# ==========================================
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
