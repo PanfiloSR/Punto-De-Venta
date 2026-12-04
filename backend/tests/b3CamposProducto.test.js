@@ -1,0 +1,11 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const B3=require('../services/b3CamposProducto');
+test('B3 acepta fecha YYYY-MM-DD',()=>assert.equal(B3.fechaCaducidad('2026-12-05'),'2026-12-05'));
+test('B3 acepta ISO de Flutter conservando día',()=>assert.equal(B3.fechaCaducidad('2026-12-05T00:00:00.000'),'2026-12-05'));
+test('B3 rechaza fechas imposibles',()=>assert.throws(()=>B3.fechaCaducidad('2026-02-30'),/Fecha/));
+test('B3 permite borrar fecha',()=>assert.equal(B3.fechaCaducidad(null,'2026-12-05'),null));
+test('B3 conserva fecha omitida',()=>assert.equal(B3.fechaCaducidad(undefined,'2026-12-05'),'2026-12-05'));
+test('B3 merma requiere booleano',()=>{assert.equal(B3.susceptibleMerma(true),true); assert.throws(()=>B3.susceptibleMerma('sí'),/Susceptible/);});
+test('B3 valida ObjectId del proveedor',()=>{assert.equal(B3.proveedorMongoId('507f1f77bcf86cd799439011'),'507f1f77bcf86cd799439011'); assert.throws(()=>B3.proveedorMongoId('1'),/Proveedor/);});

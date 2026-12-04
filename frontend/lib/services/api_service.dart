@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'local_db.dart';
+import '../utils/parsers.dart';
 
 class ApiService {
   final LocalDb _localDb = LocalDb();
@@ -234,14 +235,8 @@ class ApiService {
       if (prod is! Map) continue;
 
       // 1. Filtro de Bajo Stock
-      final num stock = num.tryParse(
-            (prod['stock']?['\$numberDecimal'] ?? prod['stock'] ?? '0').toString(),
-          ) ??
-          0;
-      final num minStock = num.tryParse(
-            (prod['min_stock']?['\$numberDecimal'] ?? prod['min_stock'] ?? '5').toString(),
-          ) ??
-          5;
+      final num stock = parseNumeroSeguro(prod['stock']);
+      final num minStock = parseNumeroSeguro(prod['min_stock'], valorPorDefecto: 5.0);
 
       if (stock <= minStock) {
         bajoStock.add(prod);
