@@ -1,7 +1,7 @@
 'use strict';
 const express=require('express');const router=express.Router();const permiso=require('../middleware/permitirRoles');
 const A=require('../services/pgAdaptador');const Sale=require('../models/Sale');
-router.use(...permiso('Administrador','Superadministrador','Vendedor','Empleado','Consultor'));
+router.use(...permiso('Administrador','Superadministrador','Consultor'));
 function fechas(req){
  const periodo=['dia','semana','mes'].includes(req.query.periodo)?req.query.periodo:'dia';
  const raw=String(req.query.fecha||new Date().toISOString().slice(0,10)).slice(0,10);

@@ -2,6 +2,8 @@
 const express = require("express");
 
 const router = express.Router();
+const permitirRoles = require("../middleware/permitirRoles");
+const lectura = permitirRoles("Administrador", "Superadministrador", "Vendedor", "Empleado", "Consultor");
 
 const FASTAPI_URL = (
   process.env.FASTAPI_URL || "http://127.0.0.1:8000"
@@ -59,7 +61,7 @@ router.get("/salud", async (req, res) => {
 
 
 // Consultar total de productos
-router.get("/productos/total", async (req, res) => {
+router.get("/productos/total", ...lectura, async (req, res) => {
   try {
     const datos = await consultarFastAPI(
       "/productos/total"
@@ -79,7 +81,7 @@ router.get("/productos/total", async (req, res) => {
 
 
 // Consultar catalogo de productos
-router.get("/productos", async (req, res) => {
+router.get("/productos", ...lectura, async (req, res) => {
   try {
     const datos = await consultarFastAPI("/productos");
 

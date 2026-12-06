@@ -735,7 +735,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               onTap: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const AgenteInternoScreen())),
             ),
-            if (_puedeConsultar) _moduleCard(
+            if (_esAdmin || _rol == 'consultor') _moduleCard(
               title: 'Reportes',
               description: 'Ventas, ingresos y exportar a Excel',
               icon: Icons.bar_chart_rounded,

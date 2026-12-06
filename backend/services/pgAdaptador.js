@@ -38,8 +38,14 @@ function producto(p){return {
  is_waste_susceptible:p.susceptible_merma===true,createdAt:p.creado_en,updatedAt:p.actualizado_en,
  disponible:num(p.existencias)-num(p.reservado)>0,stock_fisico:num(p.existencias)
 };}
-function publico(p){const o=producto(p);return {...o,stock:Math.max(0,o.stock-o.reserved_stock),disponible:o.stock>o.reserved_stock,
- categoria:p.categoria||'Otros'};}
+// Lista explícita: no exponer costos ni contactos de proveedores al público.
+function publico(p){const o=producto(p);return {
+ _id:o._id,id:o.id,postgres_id:o.postgres_id,name:o.name,brand:o.brand,
+ description:o.description,image:o.image,bar_code:o.bar_code,sale_price:o.sale_price,
+ stock:Math.max(0,o.stock-o.reserved_stock),stock_fisico:o.stock,unit:o.unit,
+ is_fractional:o.is_fractional,category_id:o.category_id,
+ disponible:o.stock>o.reserved_stock,categoria:p.categoria||'Otros'
+};}
 async function productos(db=poolQuery, opts={}){
  const q=String(opts.q||'').slice(0,100);const cat=opts.cat?Number(opts.cat):null;
  const r=await db(`${SELECT} WHERE p.activo=TRUE AND ($1::text='' OR p.nombre ILIKE '%'||$1||'%' OR m.nombre ILIKE '%'||$1||'%' OR p.codigo_barras ILIKE '%'||$1||'%') AND ($2::bigint IS NULL OR p.categoria_id=$2) ORDER BY p.nombre LIMIT 1000`,[q,cat]);

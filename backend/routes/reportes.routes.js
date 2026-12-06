@@ -3,7 +3,7 @@ const router = express.Router();
 const permitirRoles = require('../middleware/permitirRoles');
 const Sale = require('../models/Sale');
 const Product = require('../models/Product');
-router.use(permitirRoles('Administrador','Superadministrador','Vendedor','Empleado','Consultor'));
+router.use(permitirRoles('Administrador','Superadministrador','Consultor'));
 
 function fechas(req){
   const periodo = ['dia','semana','mes'].includes(req.query.periodo) ? req.query.periodo : 'dia';

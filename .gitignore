@@ -61,3 +61,10 @@ backend/respaldo_categorias_*/
 
 # Archivos generados
 repomix-output.xml
+
+# B6: archivos privados locales
+**/serviceAccountKey.json
+**/*firebase-adminsdk*.json
+**/key.properties
+**/*.jks
+**/*.keystore

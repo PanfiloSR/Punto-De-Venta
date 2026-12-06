@@ -128,7 +128,7 @@ def listar_productos():
             with conn.cursor() as cur:
                 cur.execute("""
                     SELECT to_jsonb(p) - 'purchase_price' - 'precio_compra'
-                           - 'costo' - 'costo_unitario'
+                           - 'costo' - 'costo_unitario' - 'proveedor_catalogo_id'
                     FROM public.productos AS p
                     ORDER BY id LIMIT 500
                 """)
