@@ -14,7 +14,8 @@ router.get('/',...lectura,async(req,res)=>{try{
  const [legacy,modern]=await Promise.all([Sale.find().lean(),pgVentas()]);const keys=new Set(modern.map(x=>x.request_id));
  res.json([...legacy.filter(v=>!v.request_id||!keys.has(v.request_id)),...modern].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
 }catch(e){A.error(res,e);}});
-router.post('/',...personal,async(req,res)=>{
+const { verificarGeocerca } = require('../middleware/verificarGeocerca');
+router.post('/',...personal,verificarGeocerca,async(req,res)=>{
  await A.transaccion(res,async(db)=>{
  if(req.body?.estatus&&req.body.estatus!=='Pagado')A.fail(400,'Los fiados y apartados se registran en Solicitudes.');
  const requestId=String(req.body?.request_id||'').trim().slice(0,120);

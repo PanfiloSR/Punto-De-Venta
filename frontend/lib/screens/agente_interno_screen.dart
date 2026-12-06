@@ -17,7 +17,8 @@ class _AgenteInternoScreenState extends State<AgenteInternoScreen> {
   final TextEditingController _pregunta = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final Dio _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 15),
+    connectTimeout: const Duration(seconds: 30),
+    sendTimeout: const Duration(seconds: 30),
     receiveTimeout: const Duration(seconds: 65),
   ));
   final List<({bool usuario, String texto})> _mensajes = [
@@ -83,6 +84,21 @@ class _AgenteInternoScreenState extends State<AgenteInternoScreen> {
       }
     }
     return false;
+  }
+
+  String _errorConexion(DioException e, String operacion) {
+    final status = e.response?.statusCode;
+    debugPrint('[Agente/$operacion] destino=$_baseUrl tipo=${e.type.name} HTTP=${status ?? 'sin respuesta'}');
+    if (status == 401) return 'Tu sesión no es válida. Vuelve a iniciar sesión.';
+    if (status == 403) return 'Tu rol no tiene acceso a este agente.';
+    final datos = e.response?.data;
+    if (datos is Map) {
+      final detalle = datos['error'] ?? datos['detail'];
+      if (detalle != null) return 'HTTP $status: $detalle';
+    }
+    if (status != null) return 'El servidor respondió HTTP $status ($operacion).';
+    if (e.type == DioExceptionType.receiveTimeout) return 'El agente tardó demasiado en responder. Revisa FastAPI y Groq.';
+    return 'Sin conexión al agente ($operacion, ${e.type.name}). Revisa Node.js y la conexión local.';
   }
 
   bool get _ocupado => _enviando || _vozOcupada || _grabando;
@@ -165,6 +181,8 @@ class _AgenteInternoScreenState extends State<AgenteInternoScreen> {
         data: Stream<Uint8List>.value(bytes),
         options: Options(contentType: 'application/octet-stream', headers: {
           'Authorization': 'Bearer $token',
+          'Accept': 'application/json',
+          if (!kIsWeb) 'Content-Length': bytes.length.toString(),
         }),
       );
       final texto = respuesta.data?['texto']?.toString().trim() ?? '';
@@ -176,8 +194,7 @@ class _AgenteInternoScreenState extends State<AgenteInternoScreen> {
       }
       preguntaVoz = texto;
     } on DioException catch (e) {
-      final datos = e.response?.data;
-      _avisoVoz(datos is Map ? (datos['error'] ?? datos['detail'] ?? 'Error de transcripción.').toString() : 'No se pudo conectar con el servicio de voz.');
+      _avisoVoz(_errorConexion(e, 'voz'));
     } catch (_) {
       _avisoVoz('No se pudo transcribir el audio.');
     } finally {
@@ -234,7 +251,9 @@ class _AgenteInternoScreenState extends State<AgenteInternoScreen> {
       final respuesta = await _dio.post<Map<String, dynamic>>(
         '$_baseUrl/api/agente',
         data: {'pregunta': texto},
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
+        options: Options(contentType: Headers.jsonContentType, headers: {
+          'Authorization': 'Bearer $token', 'Accept': 'application/json',
+        }),
       );
       final datos = respuesta.data ?? {};
       final textoRespuesta =
@@ -243,16 +262,7 @@ class _AgenteInternoScreenState extends State<AgenteInternoScreen> {
       if (mounted)
         setState(() => _mensajes.add((usuario: false, texto: textoRespuesta)));
     } on DioException catch (e) {
-      final contenido = e.response?.data;
-      String detalle =
-          'No se pudo consultar al agente. Revisa Node.js y FastAPI.';
-      if (contenido is Map)
-        detalle =
-            (contenido['error'] ?? contenido['detail'] ?? detalle).toString();
-      if (e.response?.statusCode == 401)
-        detalle = 'Tu sesión no es válida. Vuelve a iniciar sesión.';
-      if (e.response?.statusCode == 403)
-        detalle = 'Tu rol no tiene acceso a este agente.';
+      final detalle = _errorConexion(e, 'pregunta');
       if (mounted)
         setState(() => _mensajes.add((usuario: false, texto: detalle)));
     } catch (_) {

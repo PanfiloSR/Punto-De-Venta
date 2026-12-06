@@ -4,7 +4,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 
     //Google
-    id("com.google.gms.google-services") version "4.4.1"
+    id("com.google.gms.google-services")
 }
 
 android {

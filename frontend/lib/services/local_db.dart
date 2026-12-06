@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import '../utils/producto_identidad.dart';
 
 /// Maneja la base de datos local SQLite (soporte Offline-First).
 /// Guarda espejo de productos y proveedores, más una cola de
@@ -110,10 +111,12 @@ class LocalDb {
     final db = await database;
     final batch = db.batch();
     for (final p in products) {
+      final id = productoId(p);
+      if (id == null) continue;
       batch.insert(
         'products',
         {
-          'remote_id': p['_id'] ?? p['remote_id'],
+          'remote_id': id,
           'name': p['name'],
           'brand': p['brand'],
           'description': p['description'],
@@ -136,7 +139,8 @@ class LocalDb {
 
   Future<List<Map<String, dynamic>>> getLocalProducts() async {
     final db = await database;
-    return db.query('products');
+    final filas = await db.query('products');
+    return filas.map(normalizarProducto).whereType<Map<String, dynamic>>().toList();
   }
 
   // --- Proveedores: lectura/escritura local ---
@@ -163,7 +167,8 @@ class LocalDb {
 
   Future<List<Map<String, dynamic>>> getLocalProviders() async {
     final db = await database;
-    return db.query('providers');
+    final filas = await db.query('providers');
+    return filas.map((p) => <String, dynamic>{...p, '_id': p['remote_id']}).toList();
   }
 
   // --- Cola de sincronización (compartida entre productos y proveedores) ---

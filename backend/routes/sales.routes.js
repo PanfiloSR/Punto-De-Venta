@@ -19,7 +19,8 @@ router.get('/', verificarJWT, async (req, res) => {
 
 // Venta directa: el importe se calcula en el servidor y el inventario se
 // descuenta atómicamente. Fiados/apartados nuevos van a /api/solicitudes/personal.
-router.post('/', verificarJWT, async (req, res) => {
+const { verificarGeocerca } = require('../middleware/verificarGeocerca');
+router.post('/', verificarJWT, verificarGeocerca, async (req, res) => {
   const Product = require('../models/Product');
   const tipo = String(req.body?.estatus || 'Pagado');
   if (tipo !== 'Pagado') return res.status(400).json({error:'Registra fiados y apartados desde Solicitudes.'});
