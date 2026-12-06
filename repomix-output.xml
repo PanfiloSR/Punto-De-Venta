@@ -65,6 +65,7 @@ backend/
     busquedaSemanticaSOA.routes.js
     cliente.routes.js
     fastapi.routes.js
+    openfoodfacts.routes.js
     pgCorteBusqueda.routes.js
     pgCorteProductos.routes.js
     pgCortePublico.routes.js
@@ -95,10 +96,12 @@ backend/
     validar_compat_pg.js
     verificar_corte_pg.js
   services/
+    openFoodFacts.js
     pgAdaptador.js
     reservasPgService.js
     validarVenta.js
   tests/
+    openfoodfacts.test.js
     validarVenta.test.js
   .env.example
   .gitignore
@@ -386,7 +389,6 @@ frontend/
       win32_window.h
     .gitignore
     CMakeLists.txt
-  .flutter-plugins-dependencies
   .metadata
   analysis_options.yaml
   firebase.json
@@ -403,16 +405,13 @@ microservicio-python/
   sincronizacion_automatica.py
   sincronizar_vectores.py
 .gitignore
+package.json
 README.md
 requirements.txt
 </directory_structure>
 
 <files>
 This section contains the contents of the repository's files.
-
-<file path="frontend/.flutter-plugins-dependencies">
-{"info":"This is a generated file; do not edit or check into version control.","plugins":{"ios":[{"name":"file_picker","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\file_picker-8.3.7\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"firebase_auth","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_auth-5.7.0\\\\","native_build":true,"dependencies":["firebase_core"],"dev_dependency":false},{"name":"firebase_core","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_core-3.15.2\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"geolocator_apple","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\geolocator_apple-2.3.14\\\\","shared_darwin_source":true,"native_build":true,"dependencies":[],"dev_dependency":false},{"name":"mobile_scanner","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\mobile_scanner-7.4.0\\\\","shared_darwin_source":true,"native_build":true,"dependencies":[],"dev_dependency":false},{"name":"package_info_plus","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\package_info_plus-9.0.1\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"path_provider_foundation","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\path_provider_foundation-2.6.0\\\\","native_build":false,"dependencies":[],"dev_dependency":false},{"name":"sensors_plus","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\sensors_plus-7.1.0\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"shared_preferences_foundation","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\shared_preferences_foundation-2.5.7\\\\","shared_darwin_source":true,"native_build":true,"dependencies":[],"dev_dependency":false},{"name":"sqflite_darwin","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\sqflite_darwin-2.4.3+1\\\\","shared_darwin_source":true,"native_build":true,"dependencies":[],"dev_dependency":false},{"name":"url_launcher_ios","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\url_launcher_ios-6.4.1\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"workmanager_apple","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\workmanager_apple-0.8.0\\\\","native_build":true,"dependencies":[],"dev_dependency":false}],"android":[{"name":"file_picker","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\file_picker-8.3.7\\\\","native_build":true,"dependencies":["flutter_plugin_android_lifecycle"],"dev_dependency":false},{"name":"firebase_auth","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_auth-5.7.0\\\\","native_build":true,"dependencies":["firebase_core"],"dev_dependency":false},{"name":"firebase_core","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_core-3.15.2\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"flutter_plugin_android_lifecycle","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\flutter_plugin_android_lifecycle-2.0.35\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"geolocator_android","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\geolocator_android-5.0.3\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"jni","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\jni-1.0.3\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"jni_flutter","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\jni_flutter-1.0.2\\\\","native_build":true,"dependencies":["jni"],"dev_dependency":false},{"name":"mobile_scanner","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\mobile_scanner-7.4.0\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"package_info_plus","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\package_info_plus-9.0.1\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"path_provider_android","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\path_provider_android-2.3.1\\\\","native_build":false,"dependencies":["jni","jni_flutter"],"dev_dependency":false},{"name":"sensors_plus","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\sensors_plus-7.1.0\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"shared_preferences_android","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\shared_preferences_android-2.4.28\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"sqflite_android","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\sqflite_android-2.4.3\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"url_launcher_android","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\url_launcher_android-6.3.32\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"workmanager_android","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\workmanager_android-0.8.0\\\\","native_build":true,"dependencies":[],"dev_dependency":false}],"macos":[{"name":"file_picker","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\file_picker-8.3.7\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"firebase_auth","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_auth-5.7.0\\\\","native_build":true,"dependencies":["firebase_core"],"dev_dependency":false},{"name":"firebase_core","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_core-3.15.2\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"geolocator_apple","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\geolocator_apple-2.3.14\\\\","shared_darwin_source":true,"native_build":true,"dependencies":[],"dev_dependency":false},{"name":"mobile_scanner","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\mobile_scanner-7.4.0\\\\","shared_darwin_source":true,"native_build":true,"dependencies":[],"dev_dependency":false},{"name":"package_info_plus","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\package_info_plus-9.0.1\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"path_provider_foundation","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\path_provider_foundation-2.6.0\\\\","native_build":false,"dependencies":[],"dev_dependency":false},{"name":"shared_preferences_foundation","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\shared_preferences_foundation-2.5.7\\\\","shared_darwin_source":true,"native_build":true,"dependencies":[],"dev_dependency":false},{"name":"sqflite_darwin","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\sqflite_darwin-2.4.3+1\\\\","shared_darwin_source":true,"native_build":true,"dependencies":[],"dev_dependency":false},{"name":"url_launcher_macos","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\url_launcher_macos-3.2.5\\\\","native_build":true,"dependencies":[],"dev_dependency":false}],"linux":[{"name":"file_picker","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\file_picker-8.3.7\\\\","native_build":false,"dependencies":[],"dev_dependency":false},{"name":"geolocator_linux","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\geolocator_linux-0.2.4\\\\","native_build":false,"dependencies":["package_info_plus"],"dev_dependency":false},{"name":"jni","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\jni-1.0.3\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"package_info_plus","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\package_info_plus-9.0.1\\\\","native_build":false,"dependencies":[],"dev_dependency":false},{"name":"path_provider_linux","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\path_provider_linux-2.2.2\\\\","native_build":false,"dependencies":[],"dev_dependency":false},{"name":"shared_preferences_linux","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\shared_preferences_linux-2.4.1\\\\","native_build":false,"dependencies":["path_provider_linux"],"dev_dependency":false},{"name":"url_launcher_linux","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\url_launcher_linux-3.2.2\\\\","native_build":true,"dependencies":[],"dev_dependency":false}],"windows":[{"name":"file_picker","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\file_picker-8.3.7\\\\","native_build":false,"dependencies":[],"dev_dependency":false},{"name":"firebase_auth","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_auth-5.7.0\\\\","native_build":true,"dependencies":["firebase_core"],"dev_dependency":false},{"name":"firebase_core","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_core-3.15.2\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"geolocator_windows","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\geolocator_windows-0.2.5\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"jni","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\jni-1.0.3\\\\","native_build":true,"dependencies":[],"dev_dependency":false},{"name":"package_info_plus","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\package_info_plus-9.0.1\\\\","native_build":false,"dependencies":[],"dev_dependency":false},{"name":"path_provider_windows","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\path_provider_windows-2.3.0\\\\","native_build":false,"dependencies":[],"dev_dependency":false},{"name":"shared_preferences_windows","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\shared_preferences_windows-2.4.1\\\\","native_build":false,"dependencies":["path_provider_windows"],"dev_dependency":false},{"name":"url_launcher_windows","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\url_launcher_windows-3.1.5\\\\","native_build":true,"dependencies":[],"dev_dependency":false}],"web":[{"name":"file_picker","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\file_picker-8.3.7\\\\","dependencies":[],"dev_dependency":false},{"name":"firebase_auth_web","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_auth_web-5.15.3\\\\","dependencies":["firebase_core_web"],"dev_dependency":false},{"name":"firebase_core_web","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\firebase_core_web-2.24.1\\\\","dependencies":[],"dev_dependency":false},{"name":"geolocator_web","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\geolocator_web-4.1.4\\\\","dependencies":[],"dev_dependency":false},{"name":"mobile_scanner","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\mobile_scanner-7.4.0\\\\","dependencies":[],"dev_dependency":false},{"name":"package_info_plus","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\package_info_plus-9.0.1\\\\","dependencies":[],"dev_dependency":false},{"name":"sensors_plus","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\sensors_plus-7.1.0\\\\","dependencies":[],"dev_dependency":false},{"name":"shared_preferences_web","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\shared_preferences_web-2.4.3\\\\","dependencies":[],"dev_dependency":false},{"name":"url_launcher_web","path":"C:\\\\Users\\\\Quique\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\url_launcher_web-2.4.3\\\\","dependencies":[],"dev_dependency":false}]},"dependencyGraph":[{"name":"file_picker","dependencies":["flutter_plugin_android_lifecycle"]},{"name":"firebase_auth","dependencies":["firebase_auth_web","firebase_core"]},{"name":"firebase_auth_web","dependencies":["firebase_core","firebase_core_web"]},{"name":"firebase_core","dependencies":["firebase_core_web"]},{"name":"firebase_core_web","dependencies":[]},{"name":"flutter_plugin_android_lifecycle","dependencies":[]},{"name":"geolocator","dependencies":["geolocator_android","geolocator_apple","geolocator_web","geolocator_windows","geolocator_linux"]},{"name":"geolocator_android","dependencies":[]},{"name":"geolocator_apple","dependencies":[]},{"name":"geolocator_linux","dependencies":["package_info_plus"]},{"name":"geolocator_web","dependencies":[]},{"name":"geolocator_windows","dependencies":[]},{"name":"jni","dependencies":[]},{"name":"jni_flutter","dependencies":["jni"]},{"name":"mobile_scanner","dependencies":[]},{"name":"package_info_plus","dependencies":[]},{"name":"path_provider","dependencies":["path_provider_android","path_provider_foundation","path_provider_linux","path_provider_windows"]},{"name":"path_provider_android","dependencies":["jni","jni_flutter"]},{"name":"path_provider_foundation","dependencies":[]},{"name":"path_provider_linux","dependencies":[]},{"name":"path_provider_windows","dependencies":[]},{"name":"sensors_plus","dependencies":[]},{"name":"shared_preferences","dependencies":["shared_preferences_android","shared_preferences_foundation","shared_preferences_linux","shared_preferences_web","shared_preferences_windows"]},{"name":"shared_preferences_android","dependencies":[]},{"name":"shared_preferences_foundation","dependencies":[]},{"name":"shared_preferences_linux","dependencies":["path_provider_linux"]},{"name":"shared_preferences_web","dependencies":[]},{"name":"shared_preferences_windows","dependencies":["path_provider_windows"]},{"name":"sqflite","dependencies":["sqflite_android","sqflite_darwin"]},{"name":"sqflite_android","dependencies":[]},{"name":"sqflite_darwin","dependencies":[]},{"name":"url_launcher","dependencies":["url_launcher_android","url_launcher_ios","url_launcher_linux","url_launcher_macos","url_launcher_web","url_launcher_windows"]},{"name":"url_launcher_android","dependencies":[]},{"name":"url_launcher_ios","dependencies":[]},{"name":"url_launcher_linux","dependencies":[]},{"name":"url_launcher_macos","dependencies":[]},{"name":"url_launcher_web","dependencies":[]},{"name":"url_launcher_windows","dependencies":[]},{"name":"workmanager","dependencies":["workmanager_android","workmanager_apple"]},{"name":"workmanager_android","dependencies":[]},{"name":"workmanager_apple","dependencies":[]}],"date_created":"2026-11-30 21:35:09.306957","version":"3.44.4","swift_package_manager_enabled":{"ios":false,"macos":false}}
-</file>
 
 <file path="backend/config/postgres.js">
 // Conexion PostgreSQL: local o cloud. Conserva PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD.
@@ -1390,6 +1389,32 @@ router.get("/productos", async (req, res) => {
   }
 });
 
+
+module.exports = router;
+</file>
+
+<file path="backend/routes/openfoodfacts.routes.js">
+'use strict';
+const express = require('express');
+const permitirRoles = require('../middleware/permitirRoles');
+const { consultar } = require('../services/openFoodFacts');
+
+const router = express.Router();
+
+// Solo quien puede dar de alta productos (mismo criterio que POST /api/products).
+// permitirRoles devuelve [verificarJWT, comprobarRol]; por eso se usa el spread (...).
+const soloAdmin = permitirRoles('Administrador', 'Superadministrador');
+
+// GET /api/openfoodfacts/:codigo
+router.get('/:codigo', ...soloAdmin, async (req, res) => {
+  try {
+    res.json(await consultar(req.params.codigo));
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    console.error('[OpenFoodFacts]', e.message);
+    res.status(500).json({ error: 'No fue posible consultar Open Food Facts.' });
+  }
+});
 
 module.exports = router;
 </file>
@@ -3029,6 +3054,105 @@ async function main(){
 main().catch(e=>{console.error('ERROR:',e.message);process.exitCode=1;}).finally(async()=>{await mongoose.disconnect().catch(()=>{});await pool.end().catch(()=>{});});
 </file>
 
+<file path="backend/services/openFoodFacts.js">
+'use strict';
+// Servicio que consulta Open Food Facts (API v2) y normaliza la respuesta.
+// No depende de Express: así se puede probar solo con `node --test`.
+
+const BASE = 'https://world.openfoodfacts.org/api/v2/product';
+// Pedimos solo los campos que usamos (respuesta más pequeña y rápida).
+const CAMPOS = 'code,product_name,product_name_es,brands,quantity,categories,image_front_url';
+// Open Food Facts pide un User-Agent propio con la forma "App/Version (correo)".
+const USER_AGENT = process.env.OFF_USER_AGENT || 'PuntoDeVentaUPP/1.0 (cambia-este-correo@ejemplo.com)';
+
+const TTL_ENCONTRADO_MS = 24 * 60 * 60 * 1000; // 24 h
+const TTL_NO_ENCONTRADO_MS = 60 * 60 * 1000;   // 1 h
+const MAX_CACHE = 500;
+const cache = new Map(); // codigo -> { datos, vence }
+
+class ErrorOFF extends Error {
+  constructor(status, mensaje) { super(mensaje); this.status = status; }
+}
+
+// 1) Solo dígitos, 8 a 14 (EAN-8, UPC-A, EAN-13, GTIN-14). Evita enviar basura a un servicio externo.
+function validarCodigo(codigo) {
+  const c = String(codigo ?? '').trim();
+  if (!/^\d{8,14}$/.test(c)) {
+    throw new ErrorOFF(400, 'El código de barras debe tener entre 8 y 14 dígitos.');
+  }
+  return c;
+}
+
+// "Marca A, Marca B" -> "Marca A"
+function primerValor(texto) {
+  return String(texto ?? '').split(',')[0].trim();
+}
+
+// 2) Convierte la respuesta cruda de OFF en un objeto simple para Flutter.
+function normalizar(json, codigo) {
+  const p = json && json.product;
+  if (!p || json.status === 0) return { encontrado: false, codigo };
+  const nombre = String(p.product_name_es || p.product_name || '').trim();
+  if (!nombre) return { encontrado: false, codigo }; // sin nombre no sirve para el alta
+  // Solo aceptamos imágenes alojadas por Open Food Facts (por seguridad, no cualquier URL).
+  const img = typeof p.image_front_url === 'string' ? p.image_front_url : '';
+  const imagenValida = /^https:\/\/images\.openfoodfacts\.(org|net)\/\S+$/.test(img) && img.length <= 2048;
+  return {
+    encontrado: true,
+    codigo,
+    nombre: nombre.slice(0, 180),
+    marca: primerValor(p.brands).slice(0, 120),
+    cantidad: String(p.quantity ?? '').trim().slice(0, 60),
+    categorias: String(p.categories ?? '').slice(0, 300),
+    imagen_url: imagenValida ? img : '',
+    fuente: 'Open Food Facts (ODbL)',
+  };
+}
+
+function guardar(codigo, datos, ahora) {
+  if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value); // borra la más antigua
+  const ttl = datos.encontrado ? TTL_ENCONTRADO_MS : TTL_NO_ENCONTRADO_MS;
+  cache.set(codigo, { datos, vence: ahora + ttl });
+}
+
+// 3) Consulta con caché, tiempo límite y errores claros.
+async function consultar(codigoCrudo, { fetchImpl = fetch, ahora = Date.now } = {}) {
+  const codigo = validarCodigo(codigoCrudo);
+
+  const enCache = cache.get(codigo);
+  if (enCache && enCache.vence > ahora()) return { ...enCache.datos, cache: true };
+
+  let respuesta;
+  try {
+    respuesta = await fetchImpl(`${BASE}/${codigo}?fields=${CAMPOS}`, {
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      signal: AbortSignal.timeout(6000),
+    });
+  } catch {
+    throw new ErrorOFF(504, 'Open Food Facts no respondió a tiempo.');
+  }
+
+  let datos;
+  if (respuesta.status === 404) {
+    datos = { encontrado: false, codigo }; // v2 responde 404 cuando el código no existe
+  } else if (!respuesta.ok) {
+    throw new ErrorOFF(503, 'Open Food Facts no está disponible por ahora.');
+  } else {
+    let json;
+    try { json = await respuesta.json(); }
+    catch { throw new ErrorOFF(502, 'Open Food Facts devolvió una respuesta inválida.'); }
+    datos = normalizar(json, codigo);
+  }
+
+  guardar(codigo, datos, ahora());
+  return datos;
+}
+
+function limpiarCache() { cache.clear(); } // solo para pruebas
+
+module.exports = { consultar, validarCodigo, normalizar, limpiarCache, ErrorOFF };
+</file>
+
 <file path="backend/services/pgAdaptador.js">
 'use strict';
 const pool = require('../config/postgres');
@@ -3298,6 +3422,82 @@ function validarTipo(tipoPago, estatus) {
   }
 }
 module.exports = { ErrorVenta, prepararItems, numeroPositivo, validarTipo };
+</file>
+
+<file path="backend/tests/openfoodfacts.test.js">
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { consultar, validarCodigo, normalizar, limpiarCache } = require('../services/openFoodFacts');
+
+// Respuesta falsa de fetch para no depender de internet en las pruebas.
+const resp = (status, cuerpo) => ({ status, ok: status >= 200 && status < 300, json: async () => cuerpo });
+const NUTELLA = { code: '3017624010701', status: 1, product: {
+  product_name: 'Nutella', brands: 'Ferrero, Otra', quantity: '400 g', categories: 'Spreads',
+  image_front_url: 'https://images.openfoodfacts.org/images/products/301/762/401/0701/front_en.100.400.jpg' } };
+
+test.beforeEach(() => limpiarCache());
+
+test('rechaza códigos inválidos', () => {
+  for (const malo of ['', 'abc', '1234567', '123456789012345', '3017 6240', "1;DROP TABLE"]) {
+    assert.throws(() => validarCodigo(malo), /8 y 14/);
+  }
+  assert.equal(validarCodigo(' 3017624010701 '), '3017624010701');
+});
+
+test('producto encontrado se normaliza (primera marca, imagen de OFF)', async () => {
+  const r = await consultar('3017624010701', { fetchImpl: async () => resp(200, NUTELLA) });
+  assert.equal(r.encontrado, true);
+  assert.equal(r.nombre, 'Nutella');
+  assert.equal(r.marca, 'Ferrero');
+  assert.equal(r.cantidad, '400 g');
+  assert.match(r.imagen_url, /^https:\/\/images\.openfoodfacts\.org\//);
+});
+
+test('código inexistente (404) devuelve encontrado=false', async () => {
+  const r = await consultar('00000000', { fetchImpl: async () => resp(404, { status: 0 }) });
+  assert.deepEqual(r, { encontrado: false, codigo: '00000000' });
+});
+
+test('producto sin nombre se trata como no encontrado', () => {
+  assert.equal(normalizar({ status: 1, product: { brands: 'X' } }, '12345678').encontrado, false);
+});
+
+test('descarta imágenes que no son de Open Food Facts', () => {
+  const r = normalizar({ status: 1, product: { product_name: 'A', image_front_url: 'https://malo.example.com/x.jpg' } }, '12345678');
+  assert.equal(r.imagen_url, '');
+});
+
+test('usa la caché: la segunda consulta no llama a OFF', async () => {
+  let llamadas = 0;
+  const fetchImpl = async () => { llamadas++; return resp(200, NUTELLA); };
+  await consultar('3017624010701', { fetchImpl });
+  const segunda = await consultar('3017624010701', { fetchImpl });
+  assert.equal(llamadas, 1);
+  assert.equal(segunda.cache, true);
+});
+
+test('la caché vence', async () => {
+  let llamadas = 0; let reloj = 0;
+  const fetchImpl = async () => { llamadas++; return resp(200, NUTELLA); };
+  await consultar('3017624010701', { fetchImpl, ahora: () => reloj });
+  reloj = 25 * 60 * 60 * 1000;
+  await consultar('3017624010701', { fetchImpl, ahora: () => reloj });
+  assert.equal(llamadas, 2);
+});
+
+test('errores de OFF y de red se convierten en 503/504/502', async () => {
+  await assert.rejects(consultar('3017624010701', { fetchImpl: async () => resp(503, {}) }), { status: 503 });
+  await assert.rejects(consultar('3017624010701', { fetchImpl: async () => { throw new Error('red'); } }), { status: 504 });
+  await assert.rejects(consultar('3017624010701', { fetchImpl: async () => ({ status: 200, ok: true, json: async () => { throw new Error('x'); } }) }), { status: 502 });
+});
+
+test('envía User-Agent y pide solo los campos necesarios', async () => {
+  let url, opciones;
+  await consultar('3017624010701', { fetchImpl: async (u, o) => { url = u; opciones = o; return resp(200, NUTELLA); } });
+  assert.match(url, /^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/3017624010701\?fields=/);
+  assert.match(opciones.headers['User-Agent'], /\(.+\)/);
+});
 </file>
 
 <file path="backend/tests/validarVenta.test.js">
@@ -10337,6 +10537,33 @@ if __name__ == "__main__":
     main()
 </file>
 
+<file path="package.json">
+{
+  "name": "punto-de-venta",
+  "version": "1.0.0",
+  "description": "Sistema de punto de venta para una tienda de abarrotes, desarrollado con **Flutter (Web y Android)**, **Node.js/Express**, **FastAPI**, **PostgreSQL en Supabase**, **MongoDB Atlas**, **Firebase Authentication** e inteligencia artificial mediante **Groq** y **MongoDB Atlas Vector Search**.",
+  "main": "index.js",
+  "scripts": {
+    "start": "concurrently -n \"BACK,IA,FRONT\" -c \"green,yellow,cyan\" \"cd backend && node server.js\" \"cd microservicio-python && venv/Scripts/activate && python main.py\" \"cd frontend && flutter run -d chrome\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PanfiloSR/Punto-De-Venta.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/PanfiloSR/Punto-De-Venta/issues"
+  },
+  "homepage": "https://github.com/PanfiloSR/Punto-De-Venta#readme",
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  }
+}
+</file>
+
 <file path="requirements.txt">
 # Dependencias directas del microservicio Python (Python 3.11 recomendado).
 # Las dependencias transitivas (torch, transformers, numpy, etc.) se instalan
@@ -15192,34 +15419,6 @@ func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
 }
 </file>
 
-<file path=".gitignore">
-.env
-.env.*
-!.env.example
-**/.env
-**/.env.*
-!**/.env.example
-
-.venv/
-node_modules/
-__pycache__/
-*.pyc
-.dart_tool/
-build/
-.idea/
-
-*.bak
-*.bak_*
-*.respaldo
-*.zip
-*.pem
-*.key
-*.p12
-*.pfx
-backend/respaldo_categorias_*/
-backend/server.js.respaldo_*
-</file>
-
 <file path="frontend/lib/screens/alertas_screen.dart">
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17629,1498 +17828,47 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
 }
 </file>
 
-<file path="frontend/lib/screens/productos_screen.dart">
-import 'dart:convert';
-import '../utils/texto_legible.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:image/image.dart' as img;
-import 'dart:math';
-
-import 'package:flutter/material.dart';
-
-import '../services/api_service.dart';
-import '../services/scanner_screen.dart';
-
-class ProductosScreen extends StatefulWidget {
-  const ProductosScreen({super.key, this.soloLectura = false});
-  final bool soloLectura;
-
-  @override
-  State<ProductosScreen> createState() {
-    return _ProductosScreenState();
-  }
-}
-
-class _ProductosScreenState extends State<ProductosScreen> {
-  static const Color headingColor = Color(0xFF002254);
-  static const Color buttonColor = Color(0xFF00C0FF);
-  static const Color containerColor = Color(0xFFE9F1FA);
-  static const Color subtitleColor = Color(0xFF718197);
-  static const Color iconColor = Color(0xFFA5A5A5);
-  static const Color backgroundColor = Colors.white;
-
-  static const List<String> unidadesValidas = ['pza', 'kg', 'gr', 'lt'];
-
-  final ApiService _apiService = ApiService();
-
-  List<dynamic> _productos = [];
-  List<dynamic> _proveedores = [];
-  bool _isLoading = true;
-  final _busqueda = TextEditingController();
-  bool _cuadricula = true;
-  int? _categoriaSeleccionada;
-  static const _categorias = ['Otros','Abarrotes','Bebidas','Lácteos','Botanas y galletas','Limpieza e higiene','Enlatados y salsas'];
-  List<dynamic> get _filtrados => _productos.where((p) {
-    final q=_busqueda.text.trim().toLowerCase();
-    if(_categoriaSeleccionada!=null && int.tryParse('${p['category_id']??1}')!=_categoriaSeleccionada)return false;
-    if(q.isEmpty)return true;
-    return [p['name'],p['brand'],p['bar_code']].any((v)=>'${v??''}'.toLowerCase().contains(q));
-  }).toList();
-
-  @override
-  void initState() {
-    super.initState();
-    _cargarProductos();
-    if (!widget.soloLectura) _cargarProveedores();
-  }
-
-  @override void dispose(){_busqueda.dispose();super.dispose();}
-
-  Widget _gridCard(dynamic p){
-    final stock=_numeroSeguro(p['stock']);
-    final price=_numeroSeguro(p['sale_price']);
-    return Card(color:containerColor,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Center(child:_fotoProducto(p['image']?.toString()??'',lado:110)),
-      const SizedBox(height:6),
-      Text(textoLegible(p['name']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,color:headingColor)),
-      Text('Marca: ${textoLegible(p['brand']).isEmpty ? 'Sin marca' : textoLegible(p['brand'])}',maxLines:1,overflow:TextOverflow.ellipsis),
-      Text('Categoría: ${textoLegible(p['categoria'] ?? p['category'] ?? '')}', maxLines:1,overflow:TextOverflow.ellipsis),
-      const Spacer(),Text('Precio: \$${price.toStringAsFixed(2)}'),
-      Text('Stock: $stock'),
-      if(!widget.soloLectura)Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Editar',icon:const Icon(Icons.edit,color:buttonColor),onPressed:()=>_mostrarFormulario(producto:Map<String,dynamic>.from(p)))),
-    ])));
-  }
-
-  // Helper para procesar Decimal128 o valores numéricos provenientes de MongoDB
-  double _numeroSeguro(dynamic valor) {
-    if (valor == null) return 0.0;
-    if (valor is num) return valor.toDouble();
-    if (valor is Map && valor.containsKey(r'$numberDecimal')) {
-      return double.tryParse(valor[r'$numberDecimal'].toString()) ?? 0.0;
-    }
-    return double.tryParse(valor.toString()) ?? 0.0;
-  }
-
-  void _cargarProductos() async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      final datos = await _apiService.obtenerProductos();
-
-      setState(() {
-        _productos = List.from(datos);
-      });
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-      duration: const Duration(seconds: 3),
-            content: Text(
-              'Error al cargar inventario: $e',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  void _cargarProveedores() async {
-    final datos = await _apiService.obtenerProveedores();
-
-    if (mounted) {
-      setState(() {
-        _proveedores = List.from(datos);
-      });
-    }
-  }
-
-  String? _extraerProviderId(dynamic producto) {
-    final dynamic provider = producto?['provider_id'];
-
-    if (provider == null) {
-      return null;
-    }
-
-    if (provider is Map) {
-      return provider['_id']?.toString();
-    }
-
-    return provider.toString();
-  }
-
-  bool _esFraccionadoPorUnidad(String unidad) {
-    return unidad == 'kg' || unidad == 'gr' || unidad == 'lt';
-  }
-
-  String _generarCodigoInterno13() {
-    final String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-
-    final String randomDigits = (Random().nextInt(900) + 100).toString();
-
-    final String base13 =
-        '20${timestamp.substring(timestamp.length - 8)}$randomDigits';
-
-    return base13.substring(0, 13);
-  }
-
-  // Miniatura compatible con imagenes guardadas en MongoDB y URL HTTPS.
-  Widget _fotoProducto(String imagen, {double lado = 54}) {
-    final icono = Container(
-      width: lado,
-      height: lado,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: const Icon(Icons.image_outlined, color: buttonColor),
-    );
-    if (imagen.isEmpty) return icono;
-    Widget foto;
-    if (imagen.startsWith('data:image/')) {
-      try {
-        foto = Image.memory(
-          base64Decode(imagen.substring(imagen.indexOf(',') + 1)),
-          width: lado, height: lado, fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => icono,
-        );
-      } catch (_) { return icono; }
-    } else if (imagen.startsWith('https://')) {
-      foto = Image.network(imagen, width: lado, height: lado, fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => icono);
-    } else { return icono; }
-    return ClipRRect(borderRadius: BorderRadius.circular(12), child: foto);
-  }
-
-  void _mostrarFormulario({
-    Map<String, dynamic>? producto,
-  }) {
-    final bool esEditar = producto != null;
-    String imagenSeleccionada = producto?['image']?.toString() ?? '';
-
-    final TextEditingController nameController = TextEditingController(
-      text: esEditar ? producto['name']?.toString() ?? '' : '',
-    );
-
-    final TextEditingController brandController = TextEditingController(
-      text: esEditar ? producto['brand']?.toString() ?? '' : '',
-    );
-
-    final TextEditingController descriptionController = TextEditingController(
-      text: esEditar ? producto['description']?.toString() ?? '' : '',
-    );
-
-    final TextEditingController purchasePriceController = TextEditingController(
-      text: esEditar ? _numeroSeguro(producto['purchase_price']).toString() : '',
-    );
-
-    final TextEditingController salePriceController = TextEditingController(
-      text: esEditar ? _numeroSeguro(producto['sale_price']).toString() : '',
-    );
-
-    final TextEditingController stockController = TextEditingController(
-      text: esEditar ? _numeroSeguro(producto['stock']).toString() : '',
-    );
-
-    final TextEditingController minStockController = TextEditingController(
-      text: esEditar ? _numeroSeguro(producto['min_stock']).toString() : '5',
-    );
-
-    final TextEditingController barCodeController = TextEditingController(
-      text: esEditar ? producto['bar_code']?.toString() ?? '' : '',
-    );
-
-    bool isWasteSusceptible =
-        esEditar ? producto['is_waste_susceptible'] ?? false : false;
-
-    // Extracción de la fecha de expiración si existe en el objeto
-    DateTime? fechaExpiracion = esEditar && producto['expiration_date'] != null
-        ? DateTime.tryParse(producto['expiration_date'].toString())
-        : null;
-
-    String unidadSeleccionada = esEditar
-        ? (unidadesValidas.contains(producto['unit']?.toString())
-            ? producto['unit'].toString()
-            : 'pza')
-        : 'pza';
-
-    bool isFractional = _esFraccionadoPorUnidad(unidadSeleccionada);
-
-    String? proveedorSeleccionado =
-        esEditar ? _extraerProviderId(producto) : null;
-
-    // Mensaje de error mostrado DENTRO del diálogo (no como SnackBar),
-    // porque un SnackBar del Scaffold de atrás queda oculto detrás de
-    // la barrera gris semitransparente del diálogo modal.
-    String? errorDialogMensaje;
-    bool guardando = false;
-
-    void recalcularPrecioVenta(
-      String costoText,
-      bool esMerma,
-      StateSetter setDialogState,
-    ) {
-      final double costo = double.tryParse(costoText) ?? 0.0;
-
-      if (costo > 0) {
-        final double porcentaje = esMerma ? 1.20 : 1.15;
-        final double precioSugerido = costo * porcentaje;
-
-        setDialogState(() {
-          salePriceController.text = precioSugerido.toStringAsFixed(2);
-        });
-      }
-    }
-
-    showDialog<void>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return StatefulBuilder(
-          builder: (
-            BuildContext context,
-            StateSetter setDialogState,
-          ) {
-            return AlertDialog(
-              backgroundColor: backgroundColor,
-              surfaceTintColor: backgroundColor,
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 18,
-                vertical: 20,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(26),
-              ),
-              titlePadding: const EdgeInsets.fromLTRB(
-                22,
-                22,
-                22,
-                8,
-              ),
-              contentPadding: const EdgeInsets.fromLTRB(
-                22,
-                8,
-                22,
-                8,
-              ),
-              actionsPadding: const EdgeInsets.fromLTRB(
-                16,
-                8,
-                16,
-                16,
-              ),
-              title: Row(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: containerColor,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      esEditar
-                          ? Icons.edit_outlined
-                          : Icons.inventory_2_outlined,
-                      color: buttonColor,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      esEditar ? 'Editar producto' : 'Agregar nuevo producto',
-                      style: const TextStyle(
-                        color: headingColor,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              content: SizedBox(
-                width: 440,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (errorDialogMensaje != null) ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFDECEA),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: Colors.red.shade200),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(Icons.error_outline_rounded,
-                                  color: Colors.red, size: 20),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  errorDialogMensaje!,
-                                  style: const TextStyle(
-                                    color: Colors.red,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-                      _buildOptionCard(
-                        title: '¿Susceptible a merma o caducidad?',
-                        subtitle: 'Aplica un margen sugerido del 20%.',
-                        icon: Icons.warning_amber_rounded,
-                        value: isWasteSusceptible,
-                        onChanged: (bool? value) {
-                          setDialogState(() {
-                            isWasteSusceptible = value ?? false;
-                          });
-
-                          recalcularPrecioVenta(
-                            purchasePriceController.text,
-                            isWasteSusceptible,
-                            setDialogState,
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: containerColor,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(Icons.info_outline, color: buttonColor, size: 18),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                isFractional
-                                    ? 'Este producto admite kilos/litros con decimales (según la unidad elegida abajo).'
-                                    : 'Este producto se vende por pieza, en cantidades enteras.',
-                                style: const TextStyle(
-                                  color: subtitleColor,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      // Seleccionar y comprimir foto desde Chrome o Android.
-                      Row(children: [
-                        _fotoProducto(imagenSeleccionada, lado: 86),
-                        const SizedBox(width: 12),
-                        Expanded(child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            OutlinedButton.icon(
-                              icon: const Icon(Icons.add_photo_alternate_outlined),
-                              label: const Text('Agregar / cambiar foto'),
-                              onPressed: guardando ? null : () async {
-                                try {
-                                  final elegido = await FilePicker.platform.pickFiles(
-                                    type: FileType.custom,
-                                    allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
-                                    withData: true,
-                                  );
-                                  if (elegido == null) return;
-                                  final bytes = elegido.files.single.bytes;
-                                  if (bytes == null || bytes.length > 8 * 1024 * 1024) {
-                                    if (dialogContext.mounted) setDialogState(() =>
-                                      errorDialogMensaje = 'Selecciona una imagen de hasta 8 MB.');
-                                    return;
-                                  }
-                                  final original = img.decodeImage(bytes);
-                                  if (original == null) {
-                                    if (dialogContext.mounted) setDialogState(() =>
-                                      errorDialogMensaje = 'No se pudo leer la foto. Prueba con JPG o PNG.');
-                                    return;
-                                  }
-                                  final ancho = original.width > 640 ? 640 : original.width;
-                                  final reducida = img.copyResize(original, width: ancho);
-                                  var comprimida = img.encodeJpg(reducida, quality: 67);
-                                  if (comprimida.length > 350 * 1024) {
-                                    final pequena = img.copyResize(original, width: original.width > 440 ? 440 : original.width);
-                                    comprimida = img.encodeJpg(pequena, quality: 52);
-                                  }
-                                  if (!dialogContext.mounted) return;
-                                  if (comprimida.length > 350 * 1024) {
-                                    setDialogState(() => errorDialogMensaje =
-                                      'La imagen supera 350 KB incluso comprimida. Utiliza otra fotografía.');
-                                    return;
-                                  }
-                                  setDialogState(() {
-                                    imagenSeleccionada = 'data:image/jpeg;base64,${base64Encode(comprimida)}';
-                                    errorDialogMensaje = null;
-                                  });
-                                } catch (e) {
-                                  if (dialogContext.mounted) setDialogState(() =>
-                                    errorDialogMensaje = 'No se pudo seleccionar la fotografía: $e');
-                                }
-                              },
-                            ),
-                            if (imagenSeleccionada.isNotEmpty)
-                              TextButton.icon(
-                                onPressed: guardando ? null : () => setDialogState(() => imagenSeleccionada = ''),
-                                icon: const Icon(Icons.delete_outline, size: 18),
-                                label: const Text('Quitar foto'),
-                              ),
-                          ],
-                        )),
-                      ]),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Información general',
-                        style: TextStyle(
-                          color: headingColor,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 11),
-                      _buildField(
-                        controller: nameController,
-                        label: 'Nombre comercial*',
-                        hint: 'Nombre del producto',
-                        icon: Icons.inventory_2_outlined,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildField(
-                        controller: brandController,
-                        label: 'Marca',
-                        hint: 'Opcional',
-                        icon: Icons.sell_outlined,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildField(
-                        controller: descriptionController,
-                        label: 'Descripción',
-                        hint: 'Descripción del producto',
-                        icon: Icons.description_outlined,
-                        maxLines: 3,
-                      ),
-                      const SizedBox(height: 20),
-                      const Text(
-                        'Caducidad / Expiración',
-                        style: TextStyle(
-                          color: headingColor,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 11),
-                      InkWell(
-                        onTap: () async {
-                          final DateTime? fechaSeleccionada = await showDatePicker(
-                            context: context,
-                            initialDate: fechaExpiracion ??
-                                DateTime.now().add(const Duration(days: 30)),
-                            firstDate: DateTime.now().subtract(const Duration(days: 365)),
-                            lastDate: DateTime.now().add(const Duration(days: 3650)),
-                          );
-
-                          if (fechaSeleccionada != null) {
-                            setDialogState(() {
-                              fechaExpiracion = fechaSeleccionada;
-                            });
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 15,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: containerColor,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.calendar_today_rounded,
-                                color: iconColor,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Fecha de expiración',
-                                      style: TextStyle(
-                                        color: subtitleColor,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      fechaExpiracion != null
-                                          ? '${fechaExpiracion!.day.toString().padLeft(2, '0')}/${fechaExpiracion!.month.toString().padLeft(2, '0')}/${fechaExpiracion!.year}'
-                                          : 'Sin fecha (Toca para seleccionar)',
-                                      style: TextStyle(
-                                        color: fechaExpiracion != null
-                                            ? headingColor
-                                            : iconColor,
-                                        fontWeight: fechaExpiracion != null
-                                            ? FontWeight.w800
-                                            : FontWeight.normal,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (fechaExpiracion != null)
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.cancel_outlined,
-                                    color: Colors.redAccent,
-                                    size: 20,
-                                  ),
-                                  tooltip: 'Quitar fecha',
-                                  onPressed: () {
-                                    setDialogState(() {
-                                      fechaExpiracion = null;
-                                    });
-                                  },
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      const Text(
-                        'Precios y existencias',
-                        style: TextStyle(
-                          color: headingColor,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 11),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _buildField(
-                              controller: purchasePriceController,
-                              label: 'Precio compra*',
-                              hint: '0.00',
-                              prefixText: '\$',
-                              icon: Icons.shopping_cart_outlined,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
-                              onChanged: (String value) {
-                                recalcularPrecioVenta(
-                                  value,
-                                  isWasteSusceptible,
-                                  setDialogState,
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildField(
-                              controller: salePriceController,
-                              label: 'Precio venta*',
-                              hint: '0.00',
-                              prefixText: '\$',
-                              helperText: isWasteSusceptible
-                                  ? '+20% sugerido'
-                                  : '+15% sugerido',
-                              icon: Icons.attach_money_rounded,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _buildField(
-                              controller: stockController,
-                              label: isFractional
-                                  ? 'Stock inicial* ($unidadSeleccionada)'
-                                  : 'Stock inicial* (piezas)',
-                              hint: '0',
-                              icon: Icons.numbers_outlined,
-                              keyboardType: TextInputType.numberWithOptions(
-                                decimal: isFractional,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildField(
-                              controller: minStockController,
-                              label: 'Stock mínimo',
-                              hint: '5',
-                              icon: Icons.notification_important_outlined,
-                              keyboardType: TextInputType.numberWithOptions(
-                                decimal: isFractional,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: unidadSeleccionada,
-                        decoration: _inputDecoration(
-                          label: 'Unidad de medida*',
-                          hint: 'Selecciona una unidad',
-                          icon: Icons.straighten_outlined,
-                        ),
-                        items: unidadesValidas.map((String unidad) {
-                          final etiquetas = {
-                            'pza': 'Pieza (pza)',
-                            'kg': 'Kilogramo (kg)',
-                            'gr': 'Gramo (gr)',
-                            'lt': 'Litro (lt)',
-                          };
-                          return DropdownMenuItem<String>(
-                            value: unidad,
-                            child: Text(etiquetas[unidad] ?? unidad),
-                          );
-                        }).toList(),
-                        onChanged: (String? value) {
-                          if (value == null) return;
-                          setDialogState(() {
-                            unidadSeleccionada = value;
-                            isFractional = _esFraccionadoPorUnidad(value);
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 20),
-                      const Text(
-                        'Proveedor',
-                        style: TextStyle(
-                          color: headingColor,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 11),
-                      DropdownButtonFormField<String>(
-                        initialValue: proveedorSeleccionado,
-                        isExpanded: true,
-                        decoration: _inputDecoration(
-                          label: 'Proveedor',
-                          hint: 'Sin proveedor (compra directa)',
-                          icon: Icons.local_shipping_outlined,
-                        ),
-                        items: [
-                          const DropdownMenuItem<String>(
-                            value: null,
-                            child: Text(
-                              'Sin proveedor (compra directa)',
-                            ),
-                          ),
-                          ..._proveedores.map(
-                            (dynamic prov) {
-                              return DropdownMenuItem<String>(
-                                value: prov['_id'].toString(),
-                                child: Text(
-                                  (prov['name'] ??
-                                          prov['nombre'] ??
-                                          'Sin nombre')
-                                      .toString(),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                        onChanged: (String? value) {
-                          setDialogState(() {
-                            proveedorSeleccionado = value;
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 20),
-                      const Text(
-                        'Código de barras',
-                        style: TextStyle(
-                          color: headingColor,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 11),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _buildField(
-                              controller: barCodeController,
-                              label: 'Código de barras',
-                              hint: 'Escanea o genera uno',
-                              icon: Icons.qr_code_2_rounded,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _squareActionButton(
-                            icon: Icons.qr_code_scanner_rounded,
-                            tooltip: 'Escanear con cámara',
-                            color: buttonColor,
-                            onPressed: () async {
-                              final String? scannedCode =
-                                  await Navigator.push<String>(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (BuildContext context) {
-                                    return const ScannerScreen();
-                                  },
-                                ),
-                              );
-
-                              if (scannedCode != null) {
-                                setDialogState(() {
-                                  barCodeController.text = scannedCode;
-                                });
-                              }
-                            },
-                          ),
-                          const SizedBox(width: 8),
-                          _squareActionButton(
-                            icon: Icons.autorenew_rounded,
-                            tooltip: 'Generar código de 13 dígitos',
-                            color: Colors.green,
-                            onPressed: () {
-                              setDialogState(() {
-                                barCodeController.text =
-                                    _generarCodigoInterno13();
-                              });
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(dialogContext);
-                  },
-                  child: const Text(
-                    'Cancelar',
-                    style: TextStyle(
-                      color: subtitleColor,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: buttonColor,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 13,
-                    ),
-                  ),
-                  onPressed: guardando
-                      ? null
-                      : () async {
-                    if (nameController.text.trim().isEmpty) {
-                      setDialogState(() {
-                        errorDialogMensaje = 'El nombre es obligatorio';
-                      });
-                      return;
-                    }
-
-                    String codigoFinal = barCodeController.text.trim();
-
-                    if (codigoFinal.isEmpty) {
-                      codigoFinal = _generarCodigoInterno13();
-                    }
-
-                    final Map<String, dynamic> datosProducto = {
-                      'name': nameController.text.trim(),
-                      'brand': brandController.text.trim(),
-                      'bar_code': codigoFinal,
-                      'description': descriptionController.text.trim(),
-                      'image': imagenSeleccionada,
-                      'sale_price': double.tryParse(
-                            salePriceController.text,
-                          ) ??
-                          0.0,
-                      'purchase_price': double.tryParse(
-                            purchasePriceController.text,
-                          ) ??
-                          0.0,
-                      'stock': double.tryParse(
-                            stockController.text,
-                          ) ??
-                          0.0,
-                      'min_stock': double.tryParse(
-                            minStockController.text,
-                          ) ??
-                          0.0,
-                      'unit': unidadSeleccionada,
-                      'is_waste_susceptible': isWasteSusceptible,
-                      'is_fractional': isFractional,
-                      'expiration_date': fechaExpiracion?.toIso8601String(),
-                    };
-
-                    if (proveedorSeleccionado != null &&
-                        proveedorSeleccionado!.isNotEmpty) {
-                      datosProducto['provider_id'] = proveedorSeleccionado;
-                    }
-
-                    setDialogState(() {
-                      guardando = true;
-                      errorDialogMensaje = null;
-                    });
-
-                    bool exito;
-                    if (esEditar) {
-                      exito = await _apiService.actualizarProducto(
-                        producto['_id'].toString(),
-                        datosProducto,
-                      );
-                    } else {
-                      exito = await _apiService.crearProducto(datosProducto);
-                    }
-
-                    if (!exito) {
-                      setDialogState(() {
-                        guardando = false;
-                        // Mensaje claro tomado del backend (ej. código de
-                        // barras duplicado) en vez del genérico anterior.
-                        errorDialogMensaje = _apiService.ultimoError ??
-                            'Error al guardar en el backend (revisa la consola de Flutter para el detalle)';
-                      });
-                      return;
-                    }
-
-                    if (mounted) {
-                      Navigator.pop(dialogContext);
-                      _cargarProductos();
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-      duration: const Duration(seconds: 3),
-                          content: Text(
-                            esEditar
-                                ? '¡Producto actualizado!'
-                                : '¡Producto guardado exitosamente!',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  child: guardando
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.4,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text(
-                    'Guardar',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildOptionCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required bool value,
-    required ValueChanged<bool?> onChanged,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: containerColor,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: CheckboxListTile(
-        value: value,
-        onChanged: onChanged,
-        activeColor: buttonColor,
-        checkColor: Colors.white,
-        controlAffinity: ListTileControlAffinity.trailing,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 4,
-        ),
-        secondary: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(
-            icon,
-            color: buttonColor,
-            size: 21,
-          ),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            color: headingColor,
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: const TextStyle(
-            color: subtitleColor,
-            fontSize: 12,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildField({
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    required IconData icon,
-    TextInputType? keyboardType,
-    int maxLines = 1,
-    String? prefixText,
-    String? helperText,
-    ValueChanged<String>? onChanged,
-  }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      maxLines: maxLines,
-      cursorColor: buttonColor,
-      onChanged: onChanged,
-      decoration: _inputDecoration(
-        label: label,
-        hint: hint,
-        icon: icon,
-        prefixText: prefixText,
-        helperText: helperText,
-      ),
-    );
-  }
-
-  InputDecoration _inputDecoration({
-    required String label,
-    required String hint,
-    required IconData icon,
-    String? prefixText,
-    String? helperText,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hint,
-      prefixText: prefixText,
-      helperText: helperText,
-      prefixIcon: Icon(
-        icon,
-        color: iconColor,
-      ),
-      filled: true,
-      fillColor: containerColor,
-      labelStyle: const TextStyle(
-        color: subtitleColor,
-      ),
-      hintStyle: const TextStyle(
-        color: iconColor,
-      ),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 15,
-        vertical: 15,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(
-          color: buttonColor,
-          width: 1.6,
-        ),
-      ),
-    );
-  }
-
-  Widget _squareActionButton({
-    required IconData icon,
-    required String tooltip,
-    required Color color,
-    required VoidCallback onPressed,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: color.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(15),
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(15),
-          child: SizedBox(
-            width: 50,
-            height: 56,
-            child: Icon(
-              icon,
-              color: color,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _eliminarProducto(String id) async {
-    bool exito = await _apiService.eliminarProducto(id);
-
-    if (exito) {
-      _cargarProductos();
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-      duration: const Duration(seconds: 3),
-            content: Text(
-              'Producto eliminado del inventario',
-            ),
-          ),
-        );
-      }
-    } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-      duration: const Duration(seconds: 3),
-            content: Text(
-              'Error al eliminar en el backend (revisa la consola de Flutter)',
-            ),
-          ),
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: backgroundColor,
-      appBar: AppBar(
-        backgroundColor: backgroundColor,
-        foregroundColor: headingColor,
-        surfaceTintColor: backgroundColor,
-        elevation: 0,
-        title: const Text(
-          'Gestión de Inventario',
-          style: TextStyle(
-            color: headingColor,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.refresh_rounded,
-            ),
-            tooltip: 'Actualizar inventario',
-            onPressed: _cargarProductos,
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1360),child:Column(children:[
-        Padding(padding:const EdgeInsets.fromLTRB(16,8,16,4),child:TextField(
-          controller:_busqueda,onChanged:(_)=>setState((){}),
-          decoration:InputDecoration(hintText:'Buscar por nombre, marca o código',prefixIcon:const Icon(Icons.search),
-            suffixIcon:IconButton(tooltip:'Limpiar búsqueda',onPressed:(){_busqueda.clear();setState((){});},icon:const Icon(Icons.close)),
-            filled:true,fillColor:containerColor,border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none)))),
-        SizedBox(height:49,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:14),children:[
-          Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:const Text('Todas'),selected:_categoriaSeleccionada==null,onSelected:(_)=>setState(()=>_categoriaSeleccionada=null))),
-          ...List.generate(_categorias.length,(i)=>Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:Text(_categorias[i]),selected:_categoriaSeleccionada==i+1,onSelected:(_)=>setState(()=>_categoriaSeleccionada=i+1)))),
-        ])),
-        Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[
-          Text('${_filtrados.length} productos'),const Spacer(),
-          IconButton(tooltip:'Vista lista',onPressed:()=>setState(()=>_cuadricula=false),icon:Icon(Icons.view_list,color:!_cuadricula?buttonColor:subtitleColor)),
-          IconButton(tooltip:'Vista cuadrícula',onPressed:()=>setState(()=>_cuadricula=true),icon:Icon(Icons.grid_view,color:_cuadricula?buttonColor:subtitleColor)),
-        ])),
-        Expanded(child: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(
-                color: buttonColor,
-              ),
-            )
-          : _filtrados.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.inventory_2_outlined,
-                          color: buttonColor,
-                          size: 62,
-                        ),
-                        SizedBox(height: 15),
-                        Text(
-                          'No hay productos registrados.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: headingColor,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : _cuadricula ? LayoutBuilder(builder:(context,c){
-                  final count=c.maxWidth>1100?5:c.maxWidth>700?4:c.maxWidth>450?2:1;
-                  return GridView.builder(padding:const EdgeInsets.fromLTRB(12,10,12,100),itemCount:_filtrados.length,
-                    gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:count,mainAxisExtent:340,crossAxisSpacing:8,mainAxisSpacing:8),
-                    itemBuilder:(_,i)=>_gridCard(_filtrados[i]));
-                }) : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    14,
-                    20,
-                    100,
-                  ),
-                  itemCount: _filtrados.length,
-                  separatorBuilder: (
-                    BuildContext context,
-                    int index,
-                  ) {
-                    return const SizedBox(height: 12);
-                  },
-                  itemBuilder: (
-                    BuildContext context,
-                    int index,
-                  ) {
-                    final dynamic producto = _filtrados[index];
-
-                    final String nombre =
-                        (producto['name'] ?? 'Sin nombre').toString();
-
-                    final String marca = (producto['brand'] ?? '').toString();
-
-                    final String codigo =
-                        (producto['bar_code'] ?? 'Sin código').toString();
-
-                    final String unidad =
-                        (producto['unit'] ?? 'pza').toString();
-
-                    final double stock = _numeroSeguro(producto['stock']);
-                    final double precioVenta = _numeroSeguro(producto['sale_price']);
-                    final double stockMinimo = _numeroSeguro(producto['min_stock']);
-
-                    final bool stockBajo = stock <= stockMinimo;
-
-                    // Cálculo y estado de expiración
-                    final String? rawExpDate = producto['expiration_date']?.toString();
-                    final DateTime? expDate =
-                        rawExpDate != null ? DateTime.tryParse(rawExpDate) : null;
-
-                    final DateTime hoy = DateTime.now();
-                    final bool estaVencido =
-                        expDate != null && expDate.isBefore(hoy);
-                    final bool porVencer = expDate != null &&
-                        !estaVencido &&
-                        expDate.isBefore(hoy.add(const Duration(days: 7)));
-
-                    return Container(
-                      padding: const EdgeInsets.all(17),
-                      decoration: BoxDecoration(
-                        color: containerColor,
-                        borderRadius: BorderRadius.circular(22),
-                        border: estaVencido
-                            ? Border.all(color: Colors.redAccent, width: 1.5)
-                            : porVencer
-                                ? Border.all(color: Colors.orange, width: 1.5)
-                                : null,
-                        boxShadow: [
-                          BoxShadow(
-                            color: headingColor.withOpacity(
-                              0.035,
-                            ),
-                            blurRadius: 14,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 54,
-                            height: 54,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: _fotoProducto(
-                              producto['image']?.toString() ?? '',
-                              lado: 54,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  textoLegible(nombre),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: headingColor,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text('Marca: ${marca.isEmpty ? 'Sin marca' : textoLegible(marca)}',
-                                  maxLines: 1, overflow: TextOverflow.ellipsis),
-                                Text('Categoría: ${textoLegible(producto['categoria'] ?? producto['category'] ?? '')}',
-                                  maxLines: 1, overflow: TextOverflow.ellipsis),
-                                const SizedBox(height: 5),
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.qr_code_2_rounded,
-                                      color: subtitleColor,
-                                      size: 15,
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Expanded(
-                                      child: Text(
-                                        'Código: $codigo',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: subtitleColor,
-                                          fontSize: 12.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 5),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  children: [
-                                    _buildInfoPill(
-                                      icon: Icons.inventory_outlined,
-                                      text:
-                                          'Stock: ${_formatNumber(stock)} $unidad',
-                                      color: stockBajo
-                                          ? Colors.redAccent
-                                          : subtitleColor,
-                                    ),
-                                    _buildInfoPill(
-                                      icon: Icons.attach_money_rounded,
-                                      text: precioVenta.toStringAsFixed(2), // Se eliminó el '\$'
-                                      color: headingColor,
-                                    ),
-                                    if (expDate != null)
-                                      _buildInfoPill(
-                                        icon: estaVencido
-                                            ? Icons.event_busy_rounded
-                                            : Icons.event_available_rounded,
-                                        text: estaVencido
-                                            ? 'Vencido: ${expDate.day.toString().padLeft(2, '0')}/${expDate.month.toString().padLeft(2, '0')}/${expDate.year}'
-                                            : 'Vence: ${expDate.day.toString().padLeft(2, '0')}/${expDate.month.toString().padLeft(2, '0')}/${expDate.year}',
-                                        color: estaVencido
-                                            ? Colors.redAccent
-                                            : porVencer
-                                                ? Colors.orange
-                                                : subtitleColor,
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 7),
-                          if (!widget.soloLectura) Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              SizedBox(
-                                width: 38,
-                                height: 38,
-                                child: IconButton(
-                                  padding: EdgeInsets.zero,
-                                  tooltip: 'Editar',
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    color: buttonColor,
-                                    size: 21,
-                                  ),
-                                  onPressed: () {
-                                    _mostrarFormulario(
-                                      producto: Map<String, dynamic>.from(
-                                        producto,
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              SizedBox(
-                                width: 38,
-                                height: 38,
-                                child: IconButton(
-                                  padding: EdgeInsets.zero,
-                                  tooltip: 'Eliminar',
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: Colors.redAccent,
-                                    size: 21,
-                                  ),
-                                  onPressed: () {
-                                    _eliminarProducto(
-                                      producto['_id'].toString(),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                )),
-        ]))),
-      floatingActionButton: widget.soloLectura ? null : FloatingActionButton.extended(
-        onPressed: () {
-          _mostrarFormulario();
-        },
-        backgroundColor: buttonColor,
-        foregroundColor: Colors.white,
-        elevation: 2,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(
-          'Agregar',
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInfoPill({
-    required IconData icon,
-    required String text,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            color: color,
-            size: 14,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _formatNumber(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toInt().toString();
-    }
-
-    return value.toStringAsFixed(2);
-  }
-}
+<file path=".gitignore">
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# ==========================================
+# 🟢 BACKEND Y RAÍZ (Node.js)
+# ==========================================
+node_modules/
+**/node_modules/
+backend/package-lock.json
+
+# ==========================================
+# 💙 FRONTEND (Flutter / Dart)
+# ==========================================
+**/build/
+**/.dart_tool/
+**/.pub-cache/
+**/.pub/
+**/.flutter-plugins-dependencies
+**/coverage/
+
+# Android / iOS temporal files
+**/android/.gradle/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/ios/Pods/
+**/ios/.symlinks/
+
+# ==========================================
+# 💻 IDEs y Editores (VS Code / Android Studio)
+# ==========================================
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
 </file>
 
 <file path="frontend/pubspec.lock">
@@ -20134,6 +18882,1633 @@ packages:
 sdks:
   dart: ">=3.12.0 <4.0.0"
   flutter: ">=3.44.0"
+</file>
+
+<file path="frontend/lib/screens/productos_screen.dart">
+import 'dart:convert';
+import '../utils/texto_legible.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:image/image.dart' as img;
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../services/api_service.dart';
+import '../services/scanner_screen.dart';
+
+class ProductosScreen extends StatefulWidget {
+  const ProductosScreen({super.key, this.soloLectura = false});
+  final bool soloLectura;
+
+  @override
+  State<ProductosScreen> createState() {
+    return _ProductosScreenState();
+  }
+}
+
+class _ProductosScreenState extends State<ProductosScreen> {
+  static const Color headingColor = Color(0xFF002254);
+  static const Color buttonColor = Color(0xFF00C0FF);
+  static const Color containerColor = Color(0xFFE9F1FA);
+  static const Color subtitleColor = Color(0xFF718197);
+  static const Color iconColor = Color(0xFFA5A5A5);
+  static const Color backgroundColor = Colors.white;
+
+  static const List<String> unidadesValidas = ['pza', 'kg', 'gr', 'lt'];
+
+  final ApiService _apiService = ApiService();
+
+  List<dynamic> _productos = [];
+  List<dynamic> _proveedores = [];
+  bool _isLoading = true;
+  final _busqueda = TextEditingController();
+  bool _cuadricula = true;
+  int? _categoriaSeleccionada;
+  static const _categorias = ['Otros','Abarrotes','Bebidas','Lácteos','Botanas y galletas','Limpieza e higiene','Enlatados y salsas'];
+  List<dynamic> get _filtrados => _productos.where((p) {
+    final q=_busqueda.text.trim().toLowerCase();
+    if(_categoriaSeleccionada!=null && int.tryParse('${p['category_id']??1}')!=_categoriaSeleccionada)return false;
+    if(q.isEmpty)return true;
+    return [p['name'],p['brand'],p['bar_code']].any((v)=>'${v??''}'.toLowerCase().contains(q));
+  }).toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarProductos();
+    if (!widget.soloLectura) _cargarProveedores();
+  }
+
+  @override void dispose(){_busqueda.dispose();super.dispose();}
+
+  Widget _gridCard(dynamic p){
+    final stock=_numeroSeguro(p['stock']);
+    final price=_numeroSeguro(p['sale_price']);
+    return Card(color:containerColor,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Center(child:_fotoProducto(p['image']?.toString()??'',lado:110)),
+      const SizedBox(height:6),
+      Text(textoLegible(p['name']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,color:headingColor)),
+      Text('Marca: ${textoLegible(p['brand']).isEmpty ? 'Sin marca' : textoLegible(p['brand'])}',maxLines:1,overflow:TextOverflow.ellipsis),
+      Text('Categoría: ${textoLegible(p['categoria'] ?? p['category'] ?? '')}', maxLines:1,overflow:TextOverflow.ellipsis),
+      const Spacer(),Text('Precio: \$${price.toStringAsFixed(2)}'),
+      Text('Stock: $stock'),
+      if(!widget.soloLectura)Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Editar',icon:const Icon(Icons.edit,color:buttonColor),onPressed:()=>_mostrarFormulario(producto:Map<String,dynamic>.from(p)))),
+    ])));
+  }
+
+  // Helper para procesar Decimal128 o valores numéricos provenientes de MongoDB
+  double _numeroSeguro(dynamic valor) {
+    if (valor == null) return 0.0;
+    if (valor is num) return valor.toDouble();
+    if (valor is Map && valor.containsKey(r'$numberDecimal')) {
+      return double.tryParse(valor[r'$numberDecimal'].toString()) ?? 0.0;
+    }
+    return double.tryParse(valor.toString()) ?? 0.0;
+  }
+
+  void _cargarProductos() async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final datos = await _apiService.obtenerProductos();
+
+      setState(() {
+        _productos = List.from(datos);
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+      duration: const Duration(seconds: 3),
+            content: Text(
+              'Error al cargar inventario: $e',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _cargarProveedores() async {
+    final datos = await _apiService.obtenerProveedores();
+
+    if (mounted) {
+      setState(() {
+        _proveedores = List.from(datos);
+      });
+    }
+  }
+
+  String? _extraerProviderId(dynamic producto) {
+    final dynamic provider = producto?['provider_id'];
+
+    if (provider == null) {
+      return null;
+    }
+
+    if (provider is Map) {
+      return provider['_id']?.toString();
+    }
+
+    return provider.toString();
+  }
+
+  bool _esFraccionadoPorUnidad(String unidad) {
+    return unidad == 'kg' || unidad == 'gr' || unidad == 'lt';
+  }
+
+  String _generarCodigoInterno13() {
+    final String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+
+    final String randomDigits = (Random().nextInt(900) + 100).toString();
+
+    final String base13 =
+        '20${timestamp.substring(timestamp.length - 8)}$randomDigits';
+
+    return base13.substring(0, 13);
+  }
+
+  // Miniatura compatible con imagenes guardadas en MongoDB y URL HTTPS.
+  Widget _fotoProducto(String imagen, {double lado = 54}) {
+    final icono = Container(
+      width: lado,
+      height: lado,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Icon(Icons.image_outlined, color: buttonColor),
+    );
+    if (imagen.isEmpty) return icono;
+    Widget foto;
+    if (imagen.startsWith('data:image/')) {
+      try {
+        foto = Image.memory(
+          base64Decode(imagen.substring(imagen.indexOf(',') + 1)),
+          width: lado, height: lado, fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => icono,
+        );
+      } catch (_) { return icono; }
+    } else if (imagen.startsWith('https://')) {
+      foto = Image.network(imagen, width: lado, height: lado, fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => icono);
+    } else { return icono; }
+    return ClipRRect(borderRadius: BorderRadius.circular(12), child: foto);
+  }
+
+  void _mostrarFormulario({
+    Map<String, dynamic>? producto,
+  }) {
+    final bool esEditar = producto != null;
+    String imagenSeleccionada = producto?['image']?.toString() ?? '';
+
+    final TextEditingController nameController = TextEditingController(
+      text: esEditar ? producto['name']?.toString() ?? '' : '',
+    );
+
+    final TextEditingController brandController = TextEditingController(
+      text: esEditar ? producto['brand']?.toString() ?? '' : '',
+    );
+
+    final TextEditingController descriptionController = TextEditingController(
+      text: esEditar ? producto['description']?.toString() ?? '' : '',
+    );
+
+    final TextEditingController purchasePriceController = TextEditingController(
+      text: esEditar ? _numeroSeguro(producto['purchase_price']).toString() : '',
+    );
+
+    final TextEditingController salePriceController = TextEditingController(
+      text: esEditar ? _numeroSeguro(producto['sale_price']).toString() : '',
+    );
+
+    final TextEditingController stockController = TextEditingController(
+      text: esEditar ? _numeroSeguro(producto['stock']).toString() : '',
+    );
+
+    final TextEditingController minStockController = TextEditingController(
+      text: esEditar ? _numeroSeguro(producto['min_stock']).toString() : '5',
+    );
+
+    final TextEditingController barCodeController = TextEditingController(
+      text: esEditar ? producto['bar_code']?.toString() ?? '' : '',
+    );
+
+    bool isWasteSusceptible =
+        esEditar ? producto['is_waste_susceptible'] ?? false : false;
+
+    // Extracción de la fecha de expiración si existe en el objeto
+    DateTime? fechaExpiracion = esEditar && producto['expiration_date'] != null
+        ? DateTime.tryParse(producto['expiration_date'].toString())
+        : null;
+
+    String unidadSeleccionada = esEditar
+        ? (unidadesValidas.contains(producto['unit']?.toString())
+            ? producto['unit'].toString()
+            : 'pza')
+        : 'pza';
+
+    bool isFractional = _esFraccionadoPorUnidad(unidadSeleccionada);
+
+    String? proveedorSeleccionado =
+        esEditar ? _extraerProviderId(producto) : null;
+
+    // Mensaje de error mostrado DENTRO del diálogo (no como SnackBar),
+    // porque un SnackBar del Scaffold de atrás queda oculto detrás de
+    // la barrera gris semitransparente del diálogo modal.
+    String? errorDialogMensaje;
+    bool guardando = false;
+    bool buscandoOff = false;
+    void recalcularPrecioVenta(
+      String costoText,
+      bool esMerma,
+      StateSetter setDialogState,
+    ) {
+      final double costo = double.tryParse(costoText) ?? 0.0;
+
+      if (costo > 0) {
+        final double porcentaje = esMerma ? 1.20 : 1.15;
+        final double precioSugerido = costo * porcentaje;
+
+        setDialogState(() {
+          salePriceController.text = precioSugerido.toStringAsFixed(2);
+        });
+      }
+    }
+
+        // Consulta Open Food Facts y, si el usuario acepta, precarga el formulario.
+    Future<void> sugerirDesdeOpenFoodFacts(
+      BuildContext dialogContext,
+      StateSetter setDialogState,
+    ) async {
+      final String codigo = barCodeController.text.trim();
+
+      // 1) Validar antes de llamar al servidor.
+      if (!RegExp(r'^\d{8,14}$').hasMatch(codigo)) {
+        setDialogState(() {
+          errorDialogMensaje =
+              'Escribe o escanea un código de 8 a 14 dígitos para buscar.';
+        });
+        return;
+      }
+
+      // 2) Si ya existe en el inventario, no tiene caso consultar fuera.
+      final bool yaExiste = _productos.any((p) =>
+          p['bar_code']?.toString() == codigo &&
+          p['_id']?.toString() != producto?['_id']?.toString());
+      if (yaExiste) {
+        setDialogState(() {
+          errorDialogMensaje = 'Ya existe un producto con ese código de barras.';
+        });
+        return;
+      }
+
+      // 3) Consultar (a través de nuestro backend).
+      setDialogState(() {
+        buscandoOff = true;
+        errorDialogMensaje = null;
+      });
+      final Map<String, dynamic>? datos =
+          await _apiService.consultarOpenFoodFacts(codigo);
+      if (!dialogContext.mounted) return;
+      setDialogState(() => buscandoOff = false);
+
+      // 4) Fallos: nunca bloquean el alta manual.
+      if (datos == null) {
+        setDialogState(() {
+          errorDialogMensaje = _apiService.ultimoError ??
+              'No se pudo consultar Open Food Facts. Captura los datos manualmente.';
+        });
+        return;
+      }
+      if (datos['encontrado'] != true) {
+        setDialogState(() {
+          errorDialogMensaje =
+              'Open Food Facts no tiene este código. Captura los datos manualmente.';
+        });
+        return;
+      }
+
+      // 5) Pedir confirmación: nunca se aplica nada sin que el usuario acepte.
+      final bool? aplicar = await showDialog<bool>(
+        context: dialogContext,
+        builder: (BuildContext ctx) => AlertDialog(
+          title: const Text('Producto encontrado'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Nombre: ${datos['nombre']}'),
+              if ((datos['marca'] ?? '').toString().isNotEmpty)
+                Text('Marca: ${datos['marca']}'),
+              if ((datos['cantidad'] ?? '').toString().isNotEmpty)
+                Text('Contenido: ${datos['cantidad']}'),
+              const SizedBox(height: 10),
+              const Text(
+                'Datos de Open Food Facts (licencia ODbL). '
+                'Podrás editarlos antes de guardar.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Descartar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Aplicar datos'),
+            ),
+          ],
+        ),
+      );
+      if (aplicar != true || !dialogContext.mounted) return;
+
+      // 6) Precargar el formulario (el usuario aún puede editar todo).
+      setDialogState(() {
+        nameController.text = (datos['nombre'] ?? '').toString();
+        final String marca = (datos['marca'] ?? '').toString();
+        if (marca.isNotEmpty) brandController.text = marca;
+        final String cantidad = (datos['cantidad'] ?? '').toString();
+        if (cantidad.isNotEmpty && descriptionController.text.trim().isEmpty) {
+          descriptionController.text = cantidad;
+        }
+        final String imagen = (datos['imagen_url'] ?? '').toString();
+        if (imagen.isNotEmpty && imagenSeleccionada.isEmpty) {
+          imagenSeleccionada = imagen; // no pisa una foto que ya elegiste
+        }
+        errorDialogMensaje = null;
+      });
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (
+            BuildContext context,
+            StateSetter setDialogState,
+          ) {
+            return AlertDialog(
+              backgroundColor: backgroundColor,
+              surfaceTintColor: backgroundColor,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 20,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(26),
+              ),
+              titlePadding: const EdgeInsets.fromLTRB(
+                22,
+                22,
+                22,
+                8,
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(
+                22,
+                8,
+                22,
+                8,
+              ),
+              actionsPadding: const EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                16,
+              ),
+              title: Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: containerColor,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      esEditar
+                          ? Icons.edit_outlined
+                          : Icons.inventory_2_outlined,
+                      color: buttonColor,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      esEditar ? 'Editar producto' : 'Agregar nuevo producto',
+                      style: const TextStyle(
+                        color: headingColor,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 440,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (errorDialogMensaje != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFDECEA),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.red.shade200),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.error_outline_rounded,
+                                  color: Colors.red, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  errorDialogMensaje!,
+                                  style: const TextStyle(
+                                    color: Colors.red,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      _buildOptionCard(
+                        title: '¿Susceptible a merma o caducidad?',
+                        subtitle: 'Aplica un margen sugerido del 20%.',
+                        icon: Icons.warning_amber_rounded,
+                        value: isWasteSusceptible,
+                        onChanged: (bool? value) {
+                          setDialogState(() {
+                            isWasteSusceptible = value ?? false;
+                          });
+
+                          recalcularPrecioVenta(
+                            purchasePriceController.text,
+                            isWasteSusceptible,
+                            setDialogState,
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: containerColor,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.info_outline, color: buttonColor, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isFractional
+                                    ? 'Este producto admite kilos/litros con decimales (según la unidad elegida abajo).'
+                                    : 'Este producto se vende por pieza, en cantidades enteras.',
+                                style: const TextStyle(
+                                  color: subtitleColor,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      // Seleccionar y comprimir foto desde Chrome o Android.
+                      Row(children: [
+                        _fotoProducto(imagenSeleccionada, lado: 86),
+                        const SizedBox(width: 12),
+                        Expanded(child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.add_photo_alternate_outlined),
+                              label: const Text('Agregar / cambiar foto'),
+                              onPressed: guardando ? null : () async {
+                                try {
+                                  final elegido = await FilePicker.platform.pickFiles(
+                                    type: FileType.custom,
+                                    allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
+                                    withData: true,
+                                  );
+                                  if (elegido == null) return;
+                                  final bytes = elegido.files.single.bytes;
+                                  if (bytes == null || bytes.length > 8 * 1024 * 1024) {
+                                    if (dialogContext.mounted) setDialogState(() =>
+                                      errorDialogMensaje = 'Selecciona una imagen de hasta 8 MB.');
+                                    return;
+                                  }
+                                  final original = img.decodeImage(bytes);
+                                  if (original == null) {
+                                    if (dialogContext.mounted) setDialogState(() =>
+                                      errorDialogMensaje = 'No se pudo leer la foto. Prueba con JPG o PNG.');
+                                    return;
+                                  }
+                                  final ancho = original.width > 640 ? 640 : original.width;
+                                  final reducida = img.copyResize(original, width: ancho);
+                                  var comprimida = img.encodeJpg(reducida, quality: 67);
+                                  if (comprimida.length > 350 * 1024) {
+                                    final pequena = img.copyResize(original, width: original.width > 440 ? 440 : original.width);
+                                    comprimida = img.encodeJpg(pequena, quality: 52);
+                                  }
+                                  if (!dialogContext.mounted) return;
+                                  if (comprimida.length > 350 * 1024) {
+                                    setDialogState(() => errorDialogMensaje =
+                                      'La imagen supera 350 KB incluso comprimida. Utiliza otra fotografía.');
+                                    return;
+                                  }
+                                  setDialogState(() {
+                                    imagenSeleccionada = 'data:image/jpeg;base64,${base64Encode(comprimida)}';
+                                    errorDialogMensaje = null;
+                                  });
+                                } catch (e) {
+                                  if (dialogContext.mounted) setDialogState(() =>
+                                    errorDialogMensaje = 'No se pudo seleccionar la fotografía: $e');
+                                }
+                              },
+                            ),
+                            if (imagenSeleccionada.isNotEmpty)
+                              TextButton.icon(
+                                onPressed: guardando ? null : () => setDialogState(() => imagenSeleccionada = ''),
+                                icon: const Icon(Icons.delete_outline, size: 18),
+                                label: const Text('Quitar foto'),
+                              ),
+                          ],
+                        )),
+                      ]),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Información general',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      _buildField(
+                        controller: nameController,
+                        label: 'Nombre comercial*',
+                        hint: 'Nombre del producto',
+                        icon: Icons.inventory_2_outlined,
+                      ),
+                      const SizedBox(height: 12),
+                      _buildField(
+                        controller: brandController,
+                        label: 'Marca',
+                        hint: 'Opcional',
+                        icon: Icons.sell_outlined,
+                      ),
+                      const SizedBox(height: 12),
+                      _buildField(
+                        controller: descriptionController,
+                        label: 'Descripción',
+                        hint: 'Descripción del producto',
+                        icon: Icons.description_outlined,
+                        maxLines: 3,
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Caducidad / Expiración',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      InkWell(
+                        onTap: () async {
+                          final DateTime? fechaSeleccionada = await showDatePicker(
+                            context: context,
+                            initialDate: fechaExpiracion ??
+                                DateTime.now().add(const Duration(days: 30)),
+                            firstDate: DateTime.now().subtract(const Duration(days: 365)),
+                            lastDate: DateTime.now().add(const Duration(days: 3650)),
+                          );
+
+                          if (fechaSeleccionada != null) {
+                            setDialogState(() {
+                              fechaExpiracion = fechaSeleccionada;
+                            });
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 15,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: containerColor,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.calendar_today_rounded,
+                                color: iconColor,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Fecha de expiración',
+                                      style: TextStyle(
+                                        color: subtitleColor,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      fechaExpiracion != null
+                                          ? '${fechaExpiracion!.day.toString().padLeft(2, '0')}/${fechaExpiracion!.month.toString().padLeft(2, '0')}/${fechaExpiracion!.year}'
+                                          : 'Sin fecha (Toca para seleccionar)',
+                                      style: TextStyle(
+                                        color: fechaExpiracion != null
+                                            ? headingColor
+                                            : iconColor,
+                                        fontWeight: fechaExpiracion != null
+                                            ? FontWeight.w800
+                                            : FontWeight.normal,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (fechaExpiracion != null)
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.cancel_outlined,
+                                    color: Colors.redAccent,
+                                    size: 20,
+                                  ),
+                                  tooltip: 'Quitar fecha',
+                                  onPressed: () {
+                                    setDialogState(() {
+                                      fechaExpiracion = null;
+                                    });
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Precios y existencias',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildField(
+                              controller: purchasePriceController,
+                              label: 'Precio compra*',
+                              hint: '0.00',
+                              prefixText: '\$',
+                              icon: Icons.shopping_cart_outlined,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              onChanged: (String value) {
+                                recalcularPrecioVenta(
+                                  value,
+                                  isWasteSusceptible,
+                                  setDialogState,
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildField(
+                              controller: salePriceController,
+                              label: 'Precio venta*',
+                              hint: '0.00',
+                              prefixText: '\$',
+                              helperText: isWasteSusceptible
+                                  ? '+20% sugerido'
+                                  : '+15% sugerido',
+                              icon: Icons.attach_money_rounded,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildField(
+                              controller: stockController,
+                              label: isFractional
+                                  ? 'Stock inicial* ($unidadSeleccionada)'
+                                  : 'Stock inicial* (piezas)',
+                              hint: '0',
+                              icon: Icons.numbers_outlined,
+                              keyboardType: TextInputType.numberWithOptions(
+                                decimal: isFractional,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildField(
+                              controller: minStockController,
+                              label: 'Stock mínimo',
+                              hint: '5',
+                              icon: Icons.notification_important_outlined,
+                              keyboardType: TextInputType.numberWithOptions(
+                                decimal: isFractional,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: unidadSeleccionada,
+                        decoration: _inputDecoration(
+                          label: 'Unidad de medida*',
+                          hint: 'Selecciona una unidad',
+                          icon: Icons.straighten_outlined,
+                        ),
+                        items: unidadesValidas.map((String unidad) {
+                          final etiquetas = {
+                            'pza': 'Pieza (pza)',
+                            'kg': 'Kilogramo (kg)',
+                            'gr': 'Gramo (gr)',
+                            'lt': 'Litro (lt)',
+                          };
+                          return DropdownMenuItem<String>(
+                            value: unidad,
+                            child: Text(etiquetas[unidad] ?? unidad),
+                          );
+                        }).toList(),
+                        onChanged: (String? value) {
+                          if (value == null) return;
+                          setDialogState(() {
+                            unidadSeleccionada = value;
+                            isFractional = _esFraccionadoPorUnidad(value);
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Proveedor',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      DropdownButtonFormField<String>(
+                        initialValue: proveedorSeleccionado,
+                        isExpanded: true,
+                        decoration: _inputDecoration(
+                          label: 'Proveedor',
+                          hint: 'Sin proveedor (compra directa)',
+                          icon: Icons.local_shipping_outlined,
+                        ),
+                        items: [
+                          const DropdownMenuItem<String>(
+                            value: null,
+                            child: Text(
+                              'Sin proveedor (compra directa)',
+                            ),
+                          ),
+                          ..._proveedores.map(
+                            (dynamic prov) {
+                              return DropdownMenuItem<String>(
+                                value: prov['_id'].toString(),
+                                child: Text(
+                                  (prov['name'] ??
+                                          prov['nombre'] ??
+                                          'Sin nombre')
+                                      .toString(),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                        onChanged: (String? value) {
+                          setDialogState(() {
+                            proveedorSeleccionado = value;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Código de barras',
+                        style: TextStyle(
+                          color: headingColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildField(
+                              controller: barCodeController,
+                              label: 'Código de barras',
+                              hint: 'Escanea o genera uno',
+                              icon: Icons.qr_code_2_rounded,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _squareActionButton(
+                            icon: Icons.qr_code_scanner_rounded,
+                            tooltip: 'Escanear con cámara',
+                            color: buttonColor,
+                            onPressed: () async {
+                              final String? scannedCode =
+                                  await Navigator.push<String>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (BuildContext context) {
+                                    return const ScannerScreen();
+                                  },
+                                ),
+                              );
+
+                              if (scannedCode != null) {
+                                setDialogState(() {
+                                  barCodeController.text = scannedCode;
+                                });
+                                // Solo en alta, y si aún no escribiste el nombre.
+                                if (!esEditar &&
+                                    nameController.text.trim().isEmpty &&
+                                    dialogContext.mounted) {
+                                  await sugerirDesdeOpenFoodFacts(
+                                      dialogContext, setDialogState);
+                                }
+                              }
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          _squareActionButton(
+                            icon: Icons.autorenew_rounded,
+                            tooltip: 'Generar código de 13 dígitos',
+                            color: Colors.green,
+                            onPressed: () {
+                              setDialogState(() {
+                                barCodeController.text =
+                                    _generarCodigoInterno13();
+                              });
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: buscandoOff
+                              ? null
+                              : () => sugerirDesdeOpenFoodFacts(
+                                  dialogContext, setDialogState),
+                          icon: buscandoOff
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.cloud_download_outlined, size: 18),
+                          label: Text(buscandoOff
+                              ? 'Buscando...'
+                              : 'Buscar datos en Open Food Facts'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text(
+                    'Cancelar',
+                    style: TextStyle(
+                      color: subtitleColor,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: buttonColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 13,
+                    ),
+                  ),
+                  onPressed: guardando
+                      ? null
+                      : () async {
+                    if (nameController.text.trim().isEmpty) {
+                      setDialogState(() {
+                        errorDialogMensaje = 'El nombre es obligatorio';
+                      });
+                      return;
+                    }
+
+                    String codigoFinal = barCodeController.text.trim();
+
+                    if (codigoFinal.isEmpty) {
+                      codigoFinal = _generarCodigoInterno13();
+                    }
+
+                    final Map<String, dynamic> datosProducto = {
+                      'name': nameController.text.trim(),
+                      'brand': brandController.text.trim(),
+                      'bar_code': codigoFinal,
+                      'description': descriptionController.text.trim(),
+                      'image': imagenSeleccionada,
+                      'sale_price': double.tryParse(
+                            salePriceController.text,
+                          ) ??
+                          0.0,
+                      'purchase_price': double.tryParse(
+                            purchasePriceController.text,
+                          ) ??
+                          0.0,
+                      'stock': double.tryParse(
+                            stockController.text,
+                          ) ??
+                          0.0,
+                      'min_stock': double.tryParse(
+                            minStockController.text,
+                          ) ??
+                          0.0,
+                      'unit': unidadSeleccionada,
+                      'is_waste_susceptible': isWasteSusceptible,
+                      'is_fractional': isFractional,
+                      'expiration_date': fechaExpiracion?.toIso8601String(),
+                    };
+
+                    if (proveedorSeleccionado != null &&
+                        proveedorSeleccionado!.isNotEmpty) {
+                      datosProducto['provider_id'] = proveedorSeleccionado;
+                    }
+
+                    setDialogState(() {
+                      guardando = true;
+                      errorDialogMensaje = null;
+                    });
+
+                    bool exito;
+                    if (esEditar) {
+                      exito = await _apiService.actualizarProducto(
+                        producto['_id'].toString(),
+                        datosProducto,
+                      );
+                    } else {
+                      exito = await _apiService.crearProducto(datosProducto);
+                    }
+
+                    if (!exito) {
+                      setDialogState(() {
+                        guardando = false;
+                        // Mensaje claro tomado del backend (ej. código de
+                        // barras duplicado) en vez del genérico anterior.
+                        errorDialogMensaje = _apiService.ultimoError ??
+                            'Error al guardar en el backend (revisa la consola de Flutter para el detalle)';
+                      });
+                      return;
+                    }
+
+                    if (mounted) {
+                      Navigator.pop(dialogContext);
+                      _cargarProductos();
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+      duration: const Duration(seconds: 3),
+                          content: Text(
+                            esEditar
+                                ? '¡Producto actualizado!'
+                                : '¡Producto guardado exitosamente!',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  child: guardando
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                    'Guardar',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildOptionCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required bool value,
+    required ValueChanged<bool?> onChanged,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: containerColor,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: CheckboxListTile(
+        value: value,
+        onChanged: onChanged,
+        activeColor: buttonColor,
+        checkColor: Colors.white,
+        controlAffinity: ListTileControlAffinity.trailing,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 4,
+        ),
+        secondary: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            icon,
+            color: buttonColor,
+            size: 21,
+          ),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: headingColor,
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: const TextStyle(
+            color: subtitleColor,
+            fontSize: 12,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    TextInputType? keyboardType,
+    int maxLines = 1,
+    String? prefixText,
+    String? helperText,
+    ValueChanged<String>? onChanged,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      maxLines: maxLines,
+      cursorColor: buttonColor,
+      onChanged: onChanged,
+      decoration: _inputDecoration(
+        label: label,
+        hint: hint,
+        icon: icon,
+        prefixText: prefixText,
+        helperText: helperText,
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration({
+    required String label,
+    required String hint,
+    required IconData icon,
+    String? prefixText,
+    String? helperText,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixText: prefixText,
+      helperText: helperText,
+      prefixIcon: Icon(
+        icon,
+        color: iconColor,
+      ),
+      filled: true,
+      fillColor: containerColor,
+      labelStyle: const TextStyle(
+        color: subtitleColor,
+      ),
+      hintStyle: const TextStyle(
+        color: iconColor,
+      ),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 15,
+        vertical: 15,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(
+          color: buttonColor,
+          width: 1.6,
+        ),
+      ),
+    );
+  }
+
+  Widget _squareActionButton({
+    required IconData icon,
+    required String tooltip,
+    required Color color,
+    required VoidCallback onPressed,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(15),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(15),
+          child: SizedBox(
+            width: 50,
+            height: 56,
+            child: Icon(
+              icon,
+              color: color,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _eliminarProducto(String id) async {
+    bool exito = await _apiService.eliminarProducto(id);
+
+    if (exito) {
+      _cargarProductos();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+      duration: const Duration(seconds: 3),
+            content: Text(
+              'Producto eliminado del inventario',
+            ),
+          ),
+        );
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+      duration: const Duration(seconds: 3),
+            content: Text(
+              'Error al eliminar en el backend (revisa la consola de Flutter)',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: backgroundColor,
+      appBar: AppBar(
+        backgroundColor: backgroundColor,
+        foregroundColor: headingColor,
+        surfaceTintColor: backgroundColor,
+        elevation: 0,
+        title: const Text(
+          'Gestión de Inventario',
+          style: TextStyle(
+            color: headingColor,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(
+              Icons.refresh_rounded,
+            ),
+            tooltip: 'Actualizar inventario',
+            onPressed: _cargarProductos,
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1360),child:Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(16,8,16,4),child:TextField(
+          controller:_busqueda,onChanged:(_)=>setState((){}),
+          decoration:InputDecoration(hintText:'Buscar por nombre, marca o código',prefixIcon:const Icon(Icons.search),
+            suffixIcon:IconButton(tooltip:'Limpiar búsqueda',onPressed:(){_busqueda.clear();setState((){});},icon:const Icon(Icons.close)),
+            filled:true,fillColor:containerColor,border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none)))),
+        SizedBox(height:49,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:14),children:[
+          Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:const Text('Todas'),selected:_categoriaSeleccionada==null,onSelected:(_)=>setState(()=>_categoriaSeleccionada=null))),
+          ...List.generate(_categorias.length,(i)=>Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:Text(_categorias[i]),selected:_categoriaSeleccionada==i+1,onSelected:(_)=>setState(()=>_categoriaSeleccionada=i+1)))),
+        ])),
+        Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[
+          Text('${_filtrados.length} productos'),const Spacer(),
+          IconButton(tooltip:'Vista lista',onPressed:()=>setState(()=>_cuadricula=false),icon:Icon(Icons.view_list,color:!_cuadricula?buttonColor:subtitleColor)),
+          IconButton(tooltip:'Vista cuadrícula',onPressed:()=>setState(()=>_cuadricula=true),icon:Icon(Icons.grid_view,color:_cuadricula?buttonColor:subtitleColor)),
+        ])),
+        Expanded(child: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: buttonColor,
+              ),
+            )
+          : _filtrados.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.inventory_2_outlined,
+                          color: buttonColor,
+                          size: 62,
+                        ),
+                        SizedBox(height: 15),
+                        Text(
+                          'No hay productos registrados.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: headingColor,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : _cuadricula ? LayoutBuilder(builder:(context,c){
+                  final count=c.maxWidth>1100?5:c.maxWidth>700?4:c.maxWidth>450?2:1;
+                  return GridView.builder(padding:const EdgeInsets.fromLTRB(12,10,12,100),itemCount:_filtrados.length,
+                    gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:count,mainAxisExtent:340,crossAxisSpacing:8,mainAxisSpacing:8),
+                    itemBuilder:(_,i)=>_gridCard(_filtrados[i]));
+                }) : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    20,
+                    14,
+                    20,
+                    100,
+                  ),
+                  itemCount: _filtrados.length,
+                  separatorBuilder: (
+                    BuildContext context,
+                    int index,
+                  ) {
+                    return const SizedBox(height: 12);
+                  },
+                  itemBuilder: (
+                    BuildContext context,
+                    int index,
+                  ) {
+                    final dynamic producto = _filtrados[index];
+
+                    final String nombre =
+                        (producto['name'] ?? 'Sin nombre').toString();
+
+                    final String marca = (producto['brand'] ?? '').toString();
+
+                    final String codigo =
+                        (producto['bar_code'] ?? 'Sin código').toString();
+
+                    final String unidad =
+                        (producto['unit'] ?? 'pza').toString();
+
+                    final double stock = _numeroSeguro(producto['stock']);
+                    final double precioVenta = _numeroSeguro(producto['sale_price']);
+                    final double stockMinimo = _numeroSeguro(producto['min_stock']);
+
+                    final bool stockBajo = stock <= stockMinimo;
+
+                    // Cálculo y estado de expiración
+                    final String? rawExpDate = producto['expiration_date']?.toString();
+                    final DateTime? expDate =
+                        rawExpDate != null ? DateTime.tryParse(rawExpDate) : null;
+
+                    final DateTime hoy = DateTime.now();
+                    final bool estaVencido =
+                        expDate != null && expDate.isBefore(hoy);
+                    final bool porVencer = expDate != null &&
+                        !estaVencido &&
+                        expDate.isBefore(hoy.add(const Duration(days: 7)));
+
+                    return Container(
+                      padding: const EdgeInsets.all(17),
+                      decoration: BoxDecoration(
+                        color: containerColor,
+                        borderRadius: BorderRadius.circular(22),
+                        border: estaVencido
+                            ? Border.all(color: Colors.redAccent, width: 1.5)
+                            : porVencer
+                                ? Border.all(color: Colors.orange, width: 1.5)
+                                : null,
+                        boxShadow: [
+                          BoxShadow(
+                            color: headingColor.withOpacity(
+                              0.035,
+                            ),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: _fotoProducto(
+                              producto['image']?.toString() ?? '',
+                              lado: 54,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  textoLegible(nombre),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: headingColor,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text('Marca: ${marca.isEmpty ? 'Sin marca' : textoLegible(marca)}',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                                Text('Categoría: ${textoLegible(producto['categoria'] ?? producto['category'] ?? '')}',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                                const SizedBox(height: 5),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.qr_code_2_rounded,
+                                      color: subtitleColor,
+                                      size: 15,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        'Código: $codigo',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: subtitleColor,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 5),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    _buildInfoPill(
+                                      icon: Icons.inventory_outlined,
+                                      text:
+                                          'Stock: ${_formatNumber(stock)} $unidad',
+                                      color: stockBajo
+                                          ? Colors.redAccent
+                                          : subtitleColor,
+                                    ),
+                                    _buildInfoPill(
+                                      icon: Icons.attach_money_rounded,
+                                      text: precioVenta.toStringAsFixed(2), // Se eliminó el '\$'
+                                      color: headingColor,
+                                    ),
+                                    if (expDate != null)
+                                      _buildInfoPill(
+                                        icon: estaVencido
+                                            ? Icons.event_busy_rounded
+                                            : Icons.event_available_rounded,
+                                        text: estaVencido
+                                            ? 'Vencido: ${expDate.day.toString().padLeft(2, '0')}/${expDate.month.toString().padLeft(2, '0')}/${expDate.year}'
+                                            : 'Vence: ${expDate.day.toString().padLeft(2, '0')}/${expDate.month.toString().padLeft(2, '0')}/${expDate.year}',
+                                        color: estaVencido
+                                            ? Colors.redAccent
+                                            : porVencer
+                                                ? Colors.orange
+                                                : subtitleColor,
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          if (!widget.soloLectura) Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 38,
+                                height: 38,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  tooltip: 'Editar',
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    color: buttonColor,
+                                    size: 21,
+                                  ),
+                                  onPressed: () {
+                                    _mostrarFormulario(
+                                      producto: Map<String, dynamic>.from(
+                                        producto,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              SizedBox(
+                                width: 38,
+                                height: 38,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  tooltip: 'Eliminar',
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: Colors.redAccent,
+                                    size: 21,
+                                  ),
+                                  onPressed: () {
+                                    _eliminarProducto(
+                                      producto['_id'].toString(),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                )),
+        ]))),
+      floatingActionButton: widget.soloLectura ? null : FloatingActionButton.extended(
+        onPressed: () {
+          _mostrarFormulario();
+        },
+        backgroundColor: buttonColor,
+        foregroundColor: Colors.white,
+        elevation: 2,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text(
+          'Agregar',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfoPill({
+    required IconData icon,
+    required String text,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 9,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            color: color,
+            size: 14,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatNumber(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+
+    return value.toStringAsFixed(2);
+  }
+}
 </file>
 
 <file path="frontend/lib/screens/ventas_screen.dart">
@@ -22074,6 +22449,7 @@ app.use(
 
 app.use("/api/fastapi", fastapiRoutes);
 app.use('/api/agente', require('./routes/agente.routes'));
+app.use('/api/openfoodfacts', require('./routes/openfoodfacts.routes'));
 
 
 // ==========================================
@@ -23330,6 +23706,31 @@ class ApiService {
     }
     debugPrint("📦 Cargando productos desde LocalDb (modo offline)...");
     return await _localDb.getLocalProducts();
+  }
+
+    /// Consulta Open Food Facts a través de NUESTRO backend (no directo).
+  /// Devuelve:
+  ///  - un mapa con 'encontrado': true/false cuando la consulta funcionó,
+  ///  - null si hubo un error (el mensaje queda en [ultimoError]).
+  Future<Map<String, dynamic>?> consultarOpenFoodFacts(String codigo) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await _dio.get(
+        '$_baseUrl/api/openfoodfacts/${Uri.encodeComponent(codigo)}',
+        options: Options(
+          headers: headers,
+          receiveTimeout: const Duration(seconds: 15),
+        ),
+      );
+      ultimoError = null;
+      if (response.statusCode == 200 && response.data is Map) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+    } catch (e) {
+      _logDioError('consultarOpenFoodFacts', e);
+      ultimoError = _mensajeAmigable(e);
+    }
+    return null;
   }
 
   Future<bool> crearProducto(Map<String, dynamic> datosProducto) async {
