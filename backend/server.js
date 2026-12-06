@@ -23,6 +23,7 @@ const postgresRoutes = require("./routes/postgres.routes");
 // ==========================================
 
 const fastapiRoutes = require("./routes/fastapi.routes");
+const pagosRoutes = require("./routes/pagos.routes");
 
 // Nueva busqueda inteligente SOA
 const busquedaSemanticaRoutes = require(
@@ -65,6 +66,8 @@ const app = express();
 
 // Configuracion general
 app.use(cors());
+// Stripe necesita el cuerpo CRUDO para verificar la firma: va ANTES de express.json
+app.post("/api/pagos/webhook", express.raw({ type: "application/json" }), pagosRoutes.webhook);
 app.use(express.json({ limit: "850kb" }));
 
 // ==========================================
@@ -144,6 +147,7 @@ app.use(
 
 app.use("/api/fastapi", fastapiRoutes);
 app.use('/api/agente', require('./routes/agente.routes'));
+app.use('/api/pagos', pagosRoutes.router);
 app.use('/api/openfoodfacts', require('./routes/openfoodfacts.routes'));
 
 
