@@ -200,3 +200,7 @@ def sincronizar_vectores_ahora():
 # Agente interno Groq: solo inventario en modo lectura
 from agente_interno import crear_router
 app.include_router(crear_router(conectar, verificar_servicio))
+
+# B5: transcripción protegida, independiente del agente de texto.
+from transcripcion_voz import crear_router_voz
+app.include_router(crear_router_voz(verificar_servicio))
