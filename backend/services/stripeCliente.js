@@ -1,4 +1,5 @@
 'use strict';
+// Crea (una sola vez) el cliente de Stripe a partir de STRIPE_SECRET_KEY.
 // Regla de seguridad: en este proyecto SOLO se aceptan claves de prueba (sk_test_).
 const Stripe = require('stripe');
 

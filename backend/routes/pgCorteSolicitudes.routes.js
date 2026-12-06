@@ -3,6 +3,8 @@ const express=require('express');const router=express.Router();const A=require('
 const permitirRoles=require('../middleware/permitirRoles');
 const Solicitud=require('../models/Solicitud');const Sale=require('../models/Sale');const User=require('../models/User');
 const service=require('../services/reservasPgService');
+const pagosEnLinea=require('../services/pagosEnLinea');
+async function marcarPagos(lista){const ids=lista.map(x=>x._pg_id).filter(Boolean);const pagadas=await pagosEnLinea.reservasPagadas(A.pool,ids);return lista.map(x=>x._pg_id?{...x,pagado_en_linea:pagadas.has(Number(x._pg_id))}:x);}
 const personal=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado');
 const cliente=permitirRoles('Cliente');
 const pgRef=s=>String(s||'').startsWith('MONGO:')?String(s).slice(6):`pg:${s}`;
@@ -29,7 +31,7 @@ router.post('/personal',...personal,async(req,res)=>{try{
 }catch(e){A.error(res,e);}});
 router.get('/mias',...cliente,async(req,res)=>{try{
  const [old,nuevo]=await Promise.all([oldRequests({client_uid:req.user.uid}),listPG(null,req.user.uid)]);
- const refs=new Set(nuevo.map(x=>String(x._id)));res.json([...old.filter(x=>!refs.has(String(x._id))),...nuevo].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+ const refs=new Set(nuevo.map(x=>String(x._id)));res.json(await marcarPagos([...old.filter(x=>!refs.has(String(x._id))),...nuevo].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))));
 }catch(e){A.error(res,e);}});
 router.get('/mis-compras',...cliente,async(req,res)=>{try{
  const old=await Sale.find({client_uid:req.user.uid}).lean();const r=await A.pool.query(`SELECT v.*,r.tipo FROM ventas_pg v JOIN reservas_pg r ON r.venta_id=v.id WHERE r.cliente_uid=$1 ORDER BY v.creado_en DESC`,[req.user.uid]);
@@ -42,7 +44,7 @@ router.get('/',...personal,async(req,res)=>{try{
  const copied=new Set(pg.filter(x=>!String(x._id).startsWith('pg:')).map(x=>String(x._id)));
  const hist=legacy.map(v=>({_id:String(v._id),_legacy:true,venta_id:v._id,tipo:v.estatus,estatus:'Entregado',client_name:v.cliente||'Público General',total:v.total,createdAt:v.createdAt,items:v.items||[]}));
  const combined=[...pg,...old.filter(x=>!copied.has(String(x._id))),...hist].filter(s=>!q||String(s.client_name||'').toLowerCase().includes(q));
- res.json(combined.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+ res.json(await marcarPagos(combined.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))));
 }catch(e){A.error(res,e);}});
 function accion(action){return [...personal,async(req,res,next)=>{
   if(action==='liquidar' && /^[0-9a-f]{24}$/i.test(req.params.id)){

@@ -177,7 +177,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
               content: Text(
                 'No se pudo guardar el cambio en el servidor. Revisa tu conexión e intenta de nuevo.',
               ),
@@ -195,7 +195,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
             content: Text('¡Venta marcada como PAGADA con éxito!'),
             backgroundColor: Color(0xFF43A047),
           ),
@@ -258,7 +258,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
             content: Text('Ingresa un número de 10 dígitos válido.'),
             backgroundColor: Colors.orange,
           ),
@@ -277,7 +277,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
       if (!abierto && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
             content: Text('No se pudo abrir WhatsApp.'),
             backgroundColor: Colors.red,
           ),

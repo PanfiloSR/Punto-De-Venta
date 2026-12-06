@@ -161,3 +161,71 @@ test('webhook: sin firma o sin STRIPE_WEBHOOK_SECRET => 400', async () => {
   await s.webhook({ body: Buffer.from(EVENTO), headers: { 'stripe-signature': firmar(EVENTO) } }, res);
   assert.equal(res.codigo, 400);
 });
+
+// =====================================================================
+// Pago en línea de APARTADOS
+// =====================================================================
+const { reservasPagadas } = require('../services/pagosEnLinea');
+const APARTADO = { rowCount: 1, rows: [{ id: 5, tipo: 'Apartado', estatus: 'Preparado', cliente_uid: 'c1', total: '98.88' }] };
+const conApartado = (fila = {}) => ({ rowCount: 1, rows: [{ ...APARTADO.rows[0], ...fila }] });
+const stripeConCreate = (registro) => ({ checkout: { sessions: { create: async (a) => { registro.args = a; return { id: 'cs_test_ap', url: 'https://checkout.stripe.com/ap' }; } } } });
+
+test('apartado: crea la sesión con el total guardado en la reserva (98.88 => 9888 centavos)', async () => {
+  const reg = {}; const pool = crearPool([['FROM reservas_pg', APARTADO]]);
+  const s = crearServicio({ pool, A, obtenerStripe: () => stripeConCreate(reg), env });
+  const r = await s.crearSesionApartado({ uid: 'c1', reservaId: '5' });
+  assert.equal(reg.args.line_items[0].price_data.unit_amount, 9888);
+  assert.equal(reg.args.client_reference_id, 'RESERVA:5');
+  assert.deepEqual(r, { session_id: 'cs_test_ap', estado: 'pendiente', url: 'https://checkout.stripe.com/ap', monto: 98.88 });
+  assert.ok(pool.llamadas.some((c) => c.sql.startsWith('INSERT INTO pagos_stripe') && c.params[1] === 'RESERVA:5' && c.params[3] === 9888));
+});
+
+test('apartado: un cliente NO puede pagar el apartado de otro (404)', async () => {
+  const s = crearServicio({ pool: crearPool([['FROM reservas_pg', APARTADO]]), A, obtenerStripe: () => ({}), env });
+  await assert.rejects(s.crearSesionApartado({ uid: 'otro', reservaId: '5' }), { status: 404 });
+});
+
+test('apartado: reserva inexistente => 404; id inválido => 400', async () => {
+  const s = crearServicio({ pool: crearPool(), A, obtenerStripe: () => ({}), env });
+  await assert.rejects(s.crearSesionApartado({ uid: 'c1', reservaId: '5' }), { status: 404 });
+  await assert.rejects(s.crearSesionApartado({ uid: 'c1', reservaId: 'abc' }), { status: 400 });
+  await assert.rejects(s.crearSesionApartado({ uid: 'c1', reservaId: '-3' }), { status: 400 });
+});
+
+test('apartado: solo Apartado y solo cuando la tienda ya lo preparó', async () => {
+  const mk = (fila) => crearServicio({ pool: crearPool([['FROM reservas_pg', conApartado(fila)]]), A, obtenerStripe: () => ({}), env });
+  await assert.rejects(mk({ tipo: 'Fiado' }).crearSesionApartado({ uid: 'c1', reservaId: '5' }), { status: 400 });
+  await assert.rejects(mk({ estatus: 'Pendiente' }).crearSesionApartado({ uid: 'c1', reservaId: '5' }), /aún no ha sido preparado/);
+  await assert.rejects(mk({ estatus: 'Pagado' }).crearSesionApartado({ uid: 'c1', reservaId: '5' }), { status: 409 });
+  await assert.rejects(mk({ estatus: 'Rechazado' }).crearSesionApartado({ uid: 'c1', reservaId: '5' }), { status: 409 });
+});
+
+test('apartado: si ya está pagado NO se crea otra sesión (evita doble cobro)', async () => {
+  let creadas = 0;
+  const stripe = { checkout: { sessions: { create: async () => { creadas++; return {}; } } } };
+  const pool = crearPool([['FROM reservas_pg', APARTADO], ["estado='pagado' LIMIT 1", { rowCount: 1, rows: [{ session_id: 'cs_test_vieja' }] }]]);
+  const r = await crearServicio({ pool, A, obtenerStripe: () => stripe, env }).crearSesionApartado({ uid: 'c1', reservaId: '5' });
+  assert.equal(r.estado, 'pagado');
+  assert.equal(r.session_id, 'cs_test_vieja');
+  assert.equal(creadas, 0);
+});
+
+test('webhook charge.refunded: reembolso TOTAL marca reembolsado; parcial se ignora', async () => {
+  const pool = crearPool(); const s = crearServicio({ pool, A, obtenerStripe: () => ({}), env });
+  await s.procesarEvento({ type: 'charge.refunded', data: { object: { refunded: false, payment_intent: 'pi_1' } } });
+  assert.equal(pool.llamadas.length, 0);
+  await s.procesarEvento({ type: 'charge.refunded', data: { object: { refunded: true, payment_intent: 'pi_1' } } });
+  assert.match(pool.llamadas[0].sql, /estado='reembolsado'/);
+  assert.deepEqual(pool.llamadas[0].params, ['pi_1']);
+});
+
+test('reservasPagadas: devuelve los ids pagados; sin tabla o con error => vacío (nunca rompe)', async () => {
+  const ok = crearPool([['to_regclass', { rows: [{ t: 'pagos_stripe' }] }], ['FROM pagos_stripe', { rows: [{ request_id: 'RESERVA:5' }, { request_id: 'RESERVA:12' }] }]]);
+  assert.deepEqual([...(await reservasPagadas(ok, ['5', 7, 12, 'x']))].sort((a, b) => a - b), [5, 12]);
+  assert.deepEqual(ok.llamadas[1].params, [['RESERVA:5', 'RESERVA:7', 'RESERVA:12']]);
+  assert.equal((await reservasPagadas(crearPool([['to_regclass', { rows: [{ t: null }] }]]), [5])).size, 0);
+  const roto = { query: async () => { throw new Error('caída'); } };
+  const origError = console.error; console.error = () => {};
+  try { assert.equal((await reservasPagadas(roto, [5])).size, 0); } finally { console.error = origError; }
+  assert.equal((await reservasPagadas(crearPool(), [])).size, 0);
+});

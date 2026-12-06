@@ -319,7 +319,12 @@ if (!cortePG) {
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
+app.listen(PORT, (err) => {
+  if (err) {
+    console.error(`No se pudo iniciar en el puerto ${PORT}: ${err.message}`);
+    process.exit(1);
+  }
+
 
   console.log(
     "================================================="

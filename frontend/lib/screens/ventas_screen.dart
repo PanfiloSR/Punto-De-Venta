@@ -481,7 +481,7 @@ class _VentasScreenState extends State<VentasScreen> {
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
-                    value: _opcionPagoSeleccionada,
+                    initialValue: _opcionPagoSeleccionada,
                     decoration: _inputDecoration(
                       label: 'Selecciona una opción',
                       icon: Icons.tune_rounded,
@@ -1095,7 +1095,7 @@ class _VentasScreenState extends State<VentasScreen> {
           width: 38,
           height: 38,
           decoration: BoxDecoration(
-            color: color.withOpacity(0.12),
+            color: color.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
@@ -1527,7 +1527,7 @@ class _VentasScreenState extends State<VentasScreen> {
                   style: FilledButton.styleFrom(
                     backgroundColor: buttonColor,
                     foregroundColor: Colors.white,
-                    disabledBackgroundColor: buttonColor.withOpacity(0.35),
+                    disabledBackgroundColor: buttonColor.withValues(alpha: 0.35),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
                     ),

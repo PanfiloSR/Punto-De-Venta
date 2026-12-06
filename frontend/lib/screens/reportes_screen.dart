@@ -48,10 +48,14 @@ class _ReportesScreenState extends State<ReportesScreen> {
       final nombre='ventas_${periodo}_$_fecha.xlsx';
       await FilePicker.platform.saveFile(dialogTitle:'Guardar reporte de ventas',
         fileName:nombre,type:FileType.custom,allowedExtensions:['xlsx'],bytes:bytes);
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      duration: const Duration(seconds: 3),content:Text('Excel generado; verifica la carpeta de descargas.')));
-    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      duration: const Duration(seconds: 3),content:Text('No se pudo descargar Excel: $e')));}
+      if(mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      duration: Duration(seconds: 3),content:Text('Excel generado; verifica la carpeta de descargas.')));
+      }
+    }catch(e){if(mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      duration: const Duration(seconds: 3),content:Text('No se pudo descargar Excel: $e')));
+    }}
   }
   Widget _monto(String titulo,dynamic valor)=>Container(
     padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:claro,borderRadius:BorderRadius.circular(14)),

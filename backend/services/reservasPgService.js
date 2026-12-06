@@ -49,6 +49,20 @@ function metodoValido(value) {
   return value;
 }
 
+// Pago en linea (Stripe) confirmado para este apartado y aun no usado en una venta.
+async function pagoEnLinea(db, s) {
+  const t = await db.query("SELECT to_regclass('public.pagos_stripe') AS t");
+  if (!t.rows[0].t) return null;
+  const r = await db.query(`SELECT session_id, monto_centavos FROM pagos_stripe
+    WHERE request_id=$1 AND estado='pagado' AND venta_request_id IS NULL
+    ORDER BY creado_en DESC LIMIT 1 FOR UPDATE`, [`RESERVA:${s.id}`]);
+  if (!r.rowCount) return null;
+  if (r.rows[0].monto_centavos !== Math.round(Number(s.total) * 100)) {
+    throw httpError(409, 'El monto pagado en linea no coincide con el total del apartado. Revisa el pago en Stripe.');
+  }
+  return r.rows[0];
+}
+
 async function crear(db, body, uid) {
   const referencia = String(body.referencia_origen ?? body.request_id ?? '').trim();
   const tipo = body.tipo;
@@ -108,10 +122,11 @@ async function preparar(db, id, uid) {
 async function entregar(db, id, body, uid) {
   const s = await obtenerReserva(db, validateId(id));
   if (s.estatus !== 'Preparado') throw httpError(409, 'Solo se entrega una solicitud Preparada.');
-  const metodo = metodoValido(String(body.tipoPago ?? 'Efectivo'));
-  const recibido = Number(body.montoRecibido);
+  const pagoLinea = await pagoEnLinea(db, s); // apartado ya pagado con Stripe (o null)
+  const metodo = pagoLinea ? 'Tarjeta' : metodoValido(String(body.tipoPago ?? 'Efectivo'));
+  const recibido = pagoLinea ? Number(s.total) : Number(body.montoRecibido);
   const fiado = s.tipo === 'Fiado';
-  if (!fiado && (!Number.isFinite(recibido) || recibido < Number(s.total) - 0.001)) throw httpError(400, 'Importe recibido insuficiente.');
+  if (!fiado && !pagoLinea && (!Number.isFinite(recibido) || recibido < Number(s.total) - 0.001)) throw httpError(400, 'Importe recibido insuficiente.');
   const detalles = await obtenerDetalles(db, s.id);
   const productos = await productosBloqueados(db, detalles.map(d => Number(d.producto_id)));
   const byId = new Map(productos.map(p => [Number(p.id), p]));
@@ -120,6 +135,7 @@ async function entregar(db, id, body, uid) {
     if (Number(p.reservado) + 1e-7 < Number(d.cantidad) || Number(p.existencias) + 1e-7 < Number(d.cantidad)) throw httpError(409, `Reserva insuficiente: ${p.nombre}`);
   }
   const requestId = `RESERVA:${s.id}`;
+  if (pagoLinea) await db.query('UPDATE pagos_stripe SET venta_request_id=$2, actualizado_en=NOW() WHERE session_id=$1', [pagoLinea.session_id, requestId]);
   const v = await db.query(`INSERT INTO ventas_pg
     (request_id, usuario_firebase, cliente, origen, tipo_pago, estatus, total, pagado_en)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
@@ -147,6 +163,7 @@ async function entregar(db, id, body, uid) {
 async function cancelar(db, id, uid) {
   const s = await obtenerReserva(db, validateId(id));
   if (!['Pendiente','Preparado'].includes(s.estatus)) throw httpError(409, 'No se puede cancelar una entrega o solicitud ya pagada.');
+  if (await pagoEnLinea(db, s)) throw httpError(409, 'Este apartado ya fue pagado en linea. Reembolsa el pago desde el panel de Stripe antes de cancelarlo.');
   if (s.estatus === 'Preparado') {
     const detalles = await obtenerDetalles(db, s.id);
     const productos = await productosBloqueados(db, detalles.map(d => Number(d.producto_id)));

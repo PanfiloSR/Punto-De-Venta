@@ -15,6 +15,8 @@ servicio.asegurarTabla().catch((e) => console.error('[Stripe] No se pudo crear p
 
 const router = express.Router();
 const personal = permitirRoles('Administrador', 'Superadministrador', 'Vendedor', 'Empleado');
+const personalYCliente = permitirRoles('Administrador', 'Superadministrador', 'Vendedor', 'Empleado', 'Cliente');
+const soloCliente = permitirRoles('Cliente');
 
 // Errores: los de Stripe no se muestran completos al cliente (se registran en el servidor).
 function responderError(res, e) {
@@ -34,8 +36,15 @@ router.post('/crear-sesion', ...personal, async (req, res) => {
   } catch (e) { responderError(res, e); }
 });
 
-// GET /api/pagos/estado/:sessionId
-router.get('/estado/:sessionId', ...personal, async (req, res) => {
+// POST /api/pagos/apartado/:id/crear-sesion   (el cliente paga su apartado ya preparado)
+router.post('/apartado/:id/crear-sesion', ...soloCliente, async (req, res) => {
+  try {
+    res.status(201).json(await servicio.crearSesionApartado({ uid: req.user.uid, reservaId: req.params.id }));
+  } catch (e) { responderError(res, e); }
+});
+
+// GET /api/pagos/estado/:sessionId  (cada usuario solo ve sus propios pagos)
+router.get('/estado/:sessionId', ...personalYCliente, async (req, res) => {
   try {
     const sessionId = String(req.params.sessionId || '');
     if (!/^cs_test_[A-Za-z0-9_]+$/.test(sessionId)) return res.status(400).json({ error: 'Identificador de sesión inválido.' });

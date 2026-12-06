@@ -41,6 +41,8 @@ The content is organized as follows:
 
 <directory_structure>
 backend/
+  certs/
+    prod-ca-2021.crt
   config/
     db.js
     firebaseAdmin.js
@@ -66,12 +68,15 @@ backend/
     cliente.routes.js
     fastapi.routes.js
     openfoodfacts.routes.js
+    pagos.routes.js
     pgCorteBusqueda.routes.js
     pgCorteProductos.routes.js
     pgCortePublico.routes.js
     pgCorteReportes.routes.js
     pgCorteSolicitudes.routes.js
+    pgCorteSolicitudes.routes.js.bak_stripe
     pgCorteVentas.routes.js
+    pgCorteVentas.routes.js.bak_stripe
     postgres.compat.routes.js
     postgres.operaciones.routes.js
     postgres.reservas.routes.js
@@ -97,17 +102,25 @@ backend/
     verificar_corte_pg.js
   services/
     openFoodFacts.js
+    pagosEnLinea.js
+    pagosStripe.js
     pgAdaptador.js
     reservasPgService.js
+    reservasPgService.js.bak_stripe
+    stripeCliente.js
     validarVenta.js
   tests/
+    apartadosEnLinea.test.js
     openfoodfacts.test.js
+    pagosStripe.test.js
     validarVenta.test.js
   .env.example
   .gitignore
   APLICAR_CORRECCION_GROQ.py
+  instalar_stripe.js
   package.json
   server.js
+  server.js.bak_stripe
 Docs/
   EvidenciasProyecto/
     alerta1.png
@@ -412,6 +425,1072 @@ requirements.txt
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path="backend/routes/pgCorteSolicitudes.routes.js.bak_stripe">
+'use strict';
+const express=require('express');const router=express.Router();const A=require('../services/pgAdaptador');
+const permitirRoles=require('../middleware/permitirRoles');
+const Solicitud=require('../models/Solicitud');const Sale=require('../models/Sale');const User=require('../models/User');
+const service=require('../services/reservasPgService');
+const personal=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado');
+const cliente=permitirRoles('Cliente');
+const pgRef=s=>String(s||'').startsWith('MONGO:')?String(s).slice(6):`pg:${s}`;
+async function pgId(db,raw){const val=String(raw||'');if(val.startsWith('pg:')||/^\d+$/.test(val))return A.numericId(val);
+ if(!/^[a-f\d]{24}$/i.test(val))A.fail(400,'Folio inválido.');
+ const r=await db.query('SELECT id FROM reservas_pg WHERE referencia_origen=$1',[`MONGO:${val}`]);
+ if(!r.rowCount)A.fail(404,'La solicitud no está migrada a PostgreSQL.');return String(r.rows[0].id);}
+async function listPG(filtro=null,uid=null){const r=await A.pool.query(`SELECT r.*,d.producto_id,d.cantidad,d.precio_unitario,d.subtotal,p.nombre FROM reservas_pg r LEFT JOIN reserva_detalles_pg d ON d.reserva_id=r.id LEFT JOIN productos p ON p.id=d.producto_id WHERE ($1::text IS NULL OR r.tipo=$1) AND ($2::text IS NULL OR r.cliente_uid=$2) ORDER BY r.creado_en DESC LIMIT 2000`,[filtro,uid]);
+ const map=new Map();for(const x of r.rows){const id=String(x.id);if(!map.has(id))map.set(id,{_id:pgRef(x.referencia_origen.startsWith('MONGO:')?x.referencia_origen:x.id),_pg_id:id,tipo:x.tipo,estatus:x.estatus,client_uid:x.cliente_uid||'',client_name:x.cliente_nombre,client_email:'',total:A.num(x.total),nota:x.nota,createdAt:x.creado_en,venta_id:x.venta_id?`pg:${x.venta_id}`:null,items:[],fuente:'PostgreSQL'});
+ if(x.producto_id)map.get(id).items.push({product_id:`pg:${x.producto_id}`,name:x.nombre,quantity:A.num(x.cantidad),price:A.num(x.precio_unitario),subtotal:A.num(x.subtotal)});}return [...map.values()];}
+async function oldRequests(filter={}){const mongo=await Solicitud.find(filter).sort({createdAt:-1}).limit(500).lean();const pg=await listPG();const copied=new Set(pg.filter(x=>!String(x._id).startsWith('pg:')).map(x=>String(x._id)));
+ return mongo.filter(x=>!copied.has(String(x._id)));}
+async function create(req,res,body,uid){return A.transaccion(res,async(db)=>{
+ const items=await A.convertItems(db,body.items);const reqId=String(body.request_id||`SOL-${require('crypto').randomUUID()}`);
+ const out=await service.crear(db,{referencia_origen:reqId,tipo:body.tipo,cliente_uid:body.cliente_uid||'',cliente_nombre:body.cliente_nombre||body.nombre||'Público General',nota:body.nota||'',items},uid);
+ return { _id:`pg:${out.reserva.id}`,tipo:body.tipo,estatus:'Pendiente',total:A.num(out.reserva.total),client_name:out.reserva.cliente_nombre,items:out.detalles.map(d=>({product_id:`pg:${d.id}`,quantity:d.cantidad,price:d.precio,subtotal:d.subtotal}))};
+ },201);}
+router.post('/',...cliente,(req,res)=>create(req,res,{...req.body,cliente_uid:req.user.uid,cliente_nombre:req.perfil.name},req.user.uid));
+router.post('/personal',...personal,async(req,res)=>{try{
+ let clienteData={};if(req.body.email){const u=await User.findOne({email:String(req.body.email).toLowerCase().trim()}).populate('role_id');if(!u||u.role_id?.name!=='Cliente')return res.status(404).json({error:'Cliente no encontrado.'});clienteData={cliente_uid:u.firebase_uid,cliente_nombre:u.name};}
+ else if(String(req.body.nombre||'').trim().length>=2)clienteData={cliente_nombre:req.body.nombre};
+ else return res.status(400).json({error:'Escribe el nombre del cliente o selecciona una cuenta.'});
+ return create(req,res,{...req.body,...clienteData},req.user.uid);
+}catch(e){A.error(res,e);}});
+router.get('/mias',...cliente,async(req,res)=>{try{
+ const [old,nuevo]=await Promise.all([oldRequests({client_uid:req.user.uid}),listPG(null,req.user.uid)]);
+ const refs=new Set(nuevo.map(x=>String(x._id)));res.json([...old.filter(x=>!refs.has(String(x._id))),...nuevo].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+}catch(e){A.error(res,e);}});
+router.get('/mis-compras',...cliente,async(req,res)=>{try{
+ const old=await Sale.find({client_uid:req.user.uid}).lean();const r=await A.pool.query(`SELECT v.*,r.tipo FROM ventas_pg v JOIN reservas_pg r ON r.venta_id=v.id WHERE r.cliente_uid=$1 ORDER BY v.creado_en DESC`,[req.user.uid]);
+ const pg=r.rows.map(v=>({_id:`pg:${v.id}`,cliente:v.cliente,estatus:v.estatus,tipoPago:v.tipo_pago,origen:v.origen,total:A.num(v.total),createdAt:v.creado_en}));res.json([...old,...pg]);
+}catch(e){A.error(res,e);}});
+router.get('/clientes',...personal,async(req,res)=>{try{const rows=await User.find().populate('role_id').select('name email firebase_uid role_id').lean();res.json(rows.filter(u=>u.role_id?.name==='Cliente').map(u=>({name:u.name,email:u.email,uid:u.firebase_uid})));}catch(e){A.error(res,e);}});
+router.get('/',...personal,async(req,res)=>{try{
+ const tipo=['Fiado','Apartado'].includes(req.query.tipo)?req.query.tipo:null,q=String(req.query.q||'').toLowerCase();
+ const [pg,old,legacy]=await Promise.all([listPG(tipo),oldRequests(tipo?{tipo}:{}),Sale.find({estatus:{$in:tipo?[tipo]:['Apartado','Fiado']},order_id:null}).lean()]);
+ const copied=new Set(pg.filter(x=>!String(x._id).startsWith('pg:')).map(x=>String(x._id)));
+ const hist=legacy.map(v=>({_id:String(v._id),_legacy:true,venta_id:v._id,tipo:v.estatus,estatus:'Entregado',client_name:v.cliente||'Público General',total:v.total,createdAt:v.createdAt,items:v.items||[]}));
+ const combined=[...pg,...old.filter(x=>!copied.has(String(x._id))),...hist].filter(s=>!q||String(s.client_name||'').toLowerCase().includes(q));
+ res.json(combined.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+}catch(e){A.error(res,e);}});
+function accion(action){return [...personal,async(req,res,next)=>{
+  if(action==='liquidar' && /^[0-9a-f]{24}$/i.test(req.params.id)){
+    const map=await A.pool.query('SELECT id FROM reservas_pg WHERE referencia_origen=$1',[`MONGO:${req.params.id}`]);
+    if(!map.rowCount){
+      const old=await Sale.findOneAndUpdate({_id:req.params.id,order_id:null,estatus:{$in:['Fiado','Apartado']}},
+       {$set:{estatus:'Pagado',tipoPago:req.body?.tipoPago||'Efectivo',fechaPago:new Date()}},{new:true});
+      if(old)return res.json({mensaje:'Venta histórica liquidada',venta:old});
+    }
+  }
+  return A.transaccion(res,async(db)=>{
+ const id=await pgId(db,req.params.id);let out;
+ if(action==='preparar')out=await service.preparar(db,id,req.user.uid);
+ if(action==='entregar')out=await service.entregar(db,id,req.body||{},req.user.uid);
+ if(action==='cancelar')out=await service.cancelar(db,id,req.user.uid);
+ if(action==='liquidar')out=await service.liquidar(db,id,req.body||{});
+ return {mensaje:'Solicitud actualizada',solicitud:out.reserva||out,venta:out.venta?{...out.venta,_id:`pg:${out.venta.id}`,total:A.num(out.venta.total)}:null,cambio:out.cambio||0};
+ });}];}
+router.patch('/:id/autorizar',...accion('preparar'));
+router.patch('/:id/entregar',...accion('entregar'));
+router.patch('/:id/cancelar',...accion('cancelar'));
+router.patch('/:id/rechazar',...accion('cancelar'));
+router.patch('/:id/liquidar',...accion('liquidar'));
+// La busqueda de Groq y el historial de chat deben seguir en las rutas Mongo existentes.
+module.exports=router;
+</file>
+
+<file path="backend/routes/pgCorteVentas.routes.js.bak_stripe">
+'use strict';
+const express=require('express');const router=express.Router();const A=require('../services/pgAdaptador');
+const permitirRoles=require('../middleware/permitirRoles');
+const Sale=require('../models/Sale');
+const personal=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado');
+const lectura=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado','Consultor');
+const dinero=x=>Number(x).toFixed(2);
+async function pgVentas(){const r=await A.pool.query(`SELECT v.*,COALESCE(json_agg(json_build_object('product_id','pg:'||d.producto_id::text,'name',p.nombre,'price',d.precio_unitario,'quantity',d.cantidad,'total',d.subtotal))FILTER(WHERE d.id IS NOT NULL),'[]'::json)items
+ FROM ventas_pg v LEFT JOIN venta_detalles_pg d ON d.venta_id=v.id LEFT JOIN productos p ON p.id=d.producto_id GROUP BY v.id ORDER BY v.creado_en DESC LIMIT 2500`);
+ return r.rows.map(v=>({_id:`pg:${v.id}`,request_id:v.request_id,user_id:v.usuario_firebase,cliente:v.cliente,origen:v.origen,tipoPago:v.tipo_pago,estatus:v.estatus,total:A.num(v.total),createdAt:v.creado_en,fechaPago:v.pagado_en,
+ items:v.items.map(d=>({product_id:d.product_id,name:d.name,price:A.num(d.price),quantity:A.num(d.quantity),total:A.num(d.total)}))}));}
+router.get('/',...lectura,async(req,res)=>{try{
+ const [legacy,modern]=await Promise.all([Sale.find().lean(),pgVentas()]);const keys=new Set(modern.map(x=>x.request_id));
+ res.json([...legacy.filter(v=>!v.request_id||!keys.has(v.request_id)),...modern].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+}catch(e){A.error(res,e);}});
+router.post('/',...personal,(req,res)=>A.transaccion(res,async(db)=>{
+ if(req.body?.estatus&&req.body.estatus!=='Pagado')A.fail(400,'Los fiados y apartados se registran en Solicitudes.');
+ const requestId=String(req.body?.request_id||'').trim().slice(0,120);
+ if(!requestId)A.fail(400,'Falta request_id.');const pago=String(req.body.tipoPago||'Efectivo');
+ if(!['Efectivo','Tarjeta','Transferencia'].includes(pago))A.fail(400,'Forma de pago inválida.');
+ await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,2026))',[requestId]);
+ // Reintentos de una venta anterior al corte no deben vender por segunda vez.
+ const mongoPrevia=await Sale.findOne({request_id:requestId}).lean();
+ if(mongoPrevia)return mongoPrevia;
+ const prev=await db.query('SELECT * FROM ventas_pg WHERE request_id=$1',[requestId]);
+ if(prev.rowCount)return {_id:`pg:${prev.rows[0].id}`,total:A.num(prev.rows[0].total),estatus:prev.rows[0].estatus,request_id:requestId};
+ const raw=await A.convertItems(db,req.body.items);const qty=new Map();for(const x of raw)qty.set(x.producto_id,(qty.get(x.producto_id)||0)+x.cantidad);
+ const ids=[...qty.keys()].sort((a,b)=>Number(a)-Number(b));
+ const stock=await db.query('SELECT id,nombre,precio_venta,precio_compra,unidad_codigo,existencias,reservado FROM productos WHERE id=ANY($1::bigint[]) AND activo=TRUE ORDER BY id FOR UPDATE',[ids]);
+ if(stock.rowCount!==ids.length)A.fail(404,'Producto no encontrado.');let total=0;const lines=[];
+ for(const p of stock.rows){const q=qty.get(String(p.id));if(p.unidad_codigo==='pza'&&!Number.isInteger(q))A.fail(400,`${p.nombre}: cantidad entera requerida.`);
+ if(A.num(p.existencias)-A.num(p.reservado)+1e-8<q)A.fail(409,`Existencias insuficientes: ${p.nombre}`);
+ const sub=Math.round(A.num(p.precio_venta)*q*100)/100;total+=sub;lines.push({p,q,sub});}
+ total=Math.round(total*100)/100;
+  // --- Stripe: si la venta trae stripe_session_id, el pago debe estar confirmado ---
+ const stripeSid=String(req.body?.stripe_session_id||'').trim();
+ if(stripeSid){
+  if(pago!=='Tarjeta')A.fail(400,'El pago de Stripe solo aplica a Tarjeta.');
+  const sp=await db.query('SELECT * FROM pagos_stripe WHERE session_id=$1 FOR UPDATE',[stripeSid]);
+  if(!sp.rowCount)A.fail(404,'Pago de Stripe no encontrado.');
+  const f=sp.rows[0];
+  if(f.usuario_firebase!==req.user.uid)A.fail(403,'El pago pertenece a otro usuario.');
+  if(f.estado!=='pagado')A.fail(402,'El pago de Stripe aún no está confirmado.');
+  if(f.request_id!==requestId)A.fail(409,'El pago pertenece a otra venta.');
+  if(f.monto_centavos!==Math.round(total*100))A.fail(409,'El monto pagado no coincide con el total de la venta.');
+  if(f.venta_request_id&&f.venta_request_id!==requestId)A.fail(409,'Este pago ya se usó en otra venta.');
+ }
+ const sale=await db.query(`INSERT INTO ventas_pg(request_id,usuario_firebase,cliente,origen,tipo_pago,estatus,total,pagado_en)VALUES($1,$2,$3,'Venta directa',$4,'Pagado',$5,NOW()) RETURNING *`,
+ [requestId,req.user.uid,String(req.body?.cliente||'Público General').slice(0,150),pago,dinero(total)]);
+  if(stripeSid)await db.query('UPDATE pagos_stripe SET venta_request_id=$2,actualizado_en=NOW() WHERE session_id=$1',[stripeSid,requestId]);
+ const detalle=[];
+ for(const {p,q,sub} of lines){const ok=await db.query('UPDATE productos SET existencias=existencias-$1 WHERE id=$2 AND existencias-reservado>=$1 RETURNING id',[q,p.id]);if(!ok.rowCount)A.fail(409,'El inventario cambió durante la venta.');
+ await db.query('INSERT INTO venta_detalles_pg(venta_id,producto_id,cantidad,precio_unitario,subtotal)VALUES($1,$2,$3,$4,$5)',[sale.rows[0].id,p.id,q,p.precio_venta,dinero(sub)]);
+ await db.query(`INSERT INTO movimientos_inventario_pg(producto_id,tipo,delta_stock,referencia,usuario_firebase)VALUES($1,'VENTA',$2,$3,$4)`,[p.id,-q,requestId,req.user.uid]);
+ detalle.push({product_id:`pg:${p.id}`,name:p.nombre,price:A.num(p.precio_venta),quantity:q,total:sub});}
+ return {_id:`pg:${sale.rows[0].id}`,request_id:requestId,user_id:req.user.uid,estatus:'Pagado',tipoPago:pago,cliente:sale.rows[0].cliente,total,items:detalle,createdAt:sale.rows[0].creado_en};
+},201));
+router.patch('/:id/pagar',...personal,(req,res)=>A.transaccion(res,async(db)=>{
+ const s=String(req.params.id);
+ if(!s.startsWith('pg:')){
+   // Una venta histórica se cobra en Mongo, sin volver a tocar existencias.
+   if(!/^[0-9a-f]{24}$/i.test(s))A.fail(400,'Folio inválido.');
+   const updated=await Sale.findOneAndUpdate({_id:s,order_id:null,estatus:{$in:['Fiado','Apartado']}},
+    {$set:{estatus:'Pagado',tipoPago:req.body?.tipoPago||'Efectivo',fechaPago:new Date()}},{new:true});
+   if(!updated)A.fail(409,'Venta histórica inexistente o ya liquidada.');
+   return {mensaje:'Venta histórica liquidada sin afectar inventario',venta:updated};
+ }
+ const id=A.numericId(s),metodo=req.body?.tipoPago||'Efectivo';if(!['Efectivo','Tarjeta','Transferencia'].includes(metodo))A.fail(400,'Método inválido.');
+ const sale=await db.query(`UPDATE ventas_pg SET estatus='Pagado',tipo_pago=$2,pagado_en=NOW() WHERE id=$1 AND estatus='Fiado' RETURNING *`,[id,metodo]);
+ if(!sale.rowCount)A.fail(409,'Venta inexistente o ya liquidada.');
+ await db.query("UPDATE reservas_pg SET estatus='Pagado',metodo_pago=$2,pagado_en=NOW(),actualizado_en=NOW() WHERE venta_id=$1",[id,metodo]);
+ return {mensaje:'Venta pagada sin segundo descuento',venta:{_id:`pg:${id}`,estatus:'Pagado'}};
+}));
+module.exports=router;
+</file>
+
+<file path="backend/services/pagosEnLinea.js">
+'use strict';
+// Consultas de SOLO LECTURA sobre pagos en línea. No depende de la librería de Stripe,
+// y si algo falla devuelve "sin pagos" para no romper nunca el listado de solicitudes.
+
+async function reservasPagadas(pool, ids) {
+  const lista = [...new Set((ids || []).map(Number).filter(Number.isSafeInteger))];
+  if (!lista.length) return new Set();
+  try {
+    const t = await pool.query("SELECT to_regclass('public.pagos_stripe') AS t");
+    if (!t.rows[0].t) return new Set();
+    const r = await pool.query(
+      "SELECT request_id FROM pagos_stripe WHERE estado='pagado' AND request_id = ANY($1::text[])",
+      [lista.map((i) => `RESERVA:${i}`)]);
+    return new Set(r.rows.map((x) => Number(String(x.request_id).slice(8)))); // 'RESERVA:' = 8 caracteres
+  } catch (e) {
+    console.error('[pagos en línea]', e.message);
+    return new Set();
+  }
+}
+
+module.exports = { reservasPagadas };
+</file>
+
+<file path="backend/services/reservasPgService.js.bak_stripe">
+'use strict';
+// Todas las funciones requieren un cliente pg dentro de una transacción del llamador.
+// No usan MongoDB y no hacen COMMIT por cuenta propia.
+const httpError = (status, mensaje) => Object.assign(new Error(mensaje), { status });
+const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+const round3 = n => Math.round(n * 1000) / 1000;
+
+function validarItems(items) {
+  if (!Array.isArray(items) || !items.length || items.length > 100) throw httpError(400, 'Agrega entre 1 y 100 artículos.');
+  const amounts = new Map();
+  for (const it of items) {
+    const id = Number(it.producto_id ?? it.product_id ?? it.id);
+    const cantidad = Number(it.cantidad ?? it.quantity);
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(cantidad) || cantidad <= 0 || cantidad > 10000 || Math.abs(cantidad * 1000 - Math.round(cantidad * 1000)) > 1e-6) {
+      throw httpError(400, 'Producto o cantidad inválidos (máximo tres decimales).');
+    }
+    const acumulado = round3((amounts.get(id) || 0) + cantidad);
+    if (acumulado > 10000) throw httpError(400, 'Cantidad total excesiva.');
+    amounts.set(id, acumulado);
+  }
+  return amounts;
+}
+
+async function productosBloqueados(db, ids) {
+  const r = await db.query(`SELECT id, nombre, unidad_codigo, existencias, reservado, precio_venta, activo
+    FROM productos WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE`, [ids]);
+  if (r.rows.length !== ids.length || r.rows.some(p => !p.activo)) throw httpError(404, 'Uno o más productos no están disponibles.');
+  return r.rows;
+}
+
+async function obtenerReserva(db, id) {
+  const r = await db.query('SELECT * FROM reservas_pg WHERE id=$1 FOR UPDATE', [id]);
+  if (!r.rowCount) throw httpError(404, 'Solicitud PostgreSQL no encontrada.');
+  return r.rows[0];
+}
+async function obtenerDetalles(db, id) {
+  const r = await db.query(`SELECT rd.*, p.nombre, p.unidad_codigo
+    FROM reserva_detalles_pg rd JOIN productos p ON p.id=rd.producto_id
+    WHERE rd.reserva_id=$1 ORDER BY rd.producto_id`, [id]);
+  return r.rows;
+}
+function validateId(value) {
+  const n = Number(value);
+  if (!Number.isSafeInteger(n) || n < 1) throw httpError(400, 'ID PostgreSQL inválido.');
+  return n;
+}
+function metodoValido(value) {
+  if (!['Efectivo', 'Tarjeta', 'Transferencia'].includes(value)) throw httpError(400, 'Método de pago inválido.');
+  return value;
+}
+
+async function crear(db, body, uid) {
+  const referencia = String(body.referencia_origen ?? body.request_id ?? '').trim();
+  const tipo = body.tipo;
+  const nombre = String(body.cliente_nombre ?? body.cliente ?? 'Público General').trim().slice(0, 150);
+  const clienteUid = String(body.cliente_uid ?? '').trim().slice(0, 150);
+  const nota = String(body.nota ?? '').slice(0, 300);
+  if (!referencia || referencia.length > 120) throw httpError(400, 'referencia_origen es obligatoria (máximo 120 caracteres).');
+  if (!['Fiado', 'Apartado'].includes(tipo)) throw httpError(400, 'tipo debe ser Fiado o Apartado.');
+  const cantidades = validarItems(body.items);
+  // Un reintento con la misma referencia no crea una segunda reserva.
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 2027))', [referencia]);
+  const previa = await db.query('SELECT * FROM reservas_pg WHERE referencia_origen=$1', [referencia]);
+  if (previa.rowCount) return { reutilizada: true, reserva: previa.rows[0] };
+  const productos = await productosBloqueados(db, [...cantidades.keys()].sort((a, b) => a - b));
+  const detalles = [];
+  let totalCentavos = 0;
+  for (const p of productos) {
+    const cantidad = cantidades.get(Number(p.id));
+    if (p.unidad_codigo === 'pza' && !Number.isInteger(cantidad)) throw httpError(400, `${p.nombre} requiere piezas enteras.`);
+    if (Number(p.existencias) - Number(p.reservado) + 1e-7 < cantidad) throw httpError(409, `Existencias disponibles insuficientes: ${p.nombre}`);
+    const precio = Number(p.precio_venta);
+    if (!Number.isFinite(precio) || precio < 0) throw httpError(409, `Precio inválido: ${p.nombre}`);
+    const subtotalCentavos = Math.round((precio * cantidad + Number.EPSILON) * 100);
+    totalCentavos += subtotalCentavos;
+    detalles.push({ id: p.id, cantidad, precio, subtotal: subtotalCentavos / 100 });
+  }
+  const s = await db.query(`INSERT INTO reservas_pg
+    (referencia_origen,tipo,estatus,cliente_uid,cliente_nombre,usuario_firebase,total,nota)
+    VALUES($1,$2,'Pendiente',$3,$4,$5,$6,$7) RETURNING *`,
+    [referencia, tipo, clienteUid || null, nombre || 'Público General', uid, (totalCentavos / 100).toFixed(2), nota]);
+  for (const d of detalles) await db.query(`INSERT INTO reserva_detalles_pg
+    (reserva_id,producto_id,cantidad,precio_unitario,subtotal) VALUES($1,$2,$3,$4,$5)`,
+    [s.rows[0].id, d.id, d.cantidad, d.precio.toFixed(2), d.subtotal.toFixed(2)]);
+  return { reutilizada: false, reserva: s.rows[0], detalles };
+}
+
+async function preparar(db, id, uid) {
+  const s = await obtenerReserva(db, validateId(id));
+  if (s.estatus !== 'Pendiente') throw httpError(409, 'Solo se puede preparar una solicitud Pendiente.');
+  const detalles = await obtenerDetalles(db, s.id);
+  const productos = await productosBloqueados(db, detalles.map(d => Number(d.producto_id)));
+  const byId = new Map(productos.map(p => [Number(p.id), p]));
+  for (const d of detalles) {
+    const p = byId.get(Number(d.producto_id));
+    if (Number(p.existencias) - Number(p.reservado) + 1e-7 < Number(d.cantidad)) throw httpError(409, `Stock libre insuficiente: ${p.nombre}`);
+  }
+  for (const d of detalles) {
+    await db.query('UPDATE productos SET reservado=reservado+$1 WHERE id=$2', [d.cantidad, d.producto_id]);
+    await db.query(`INSERT INTO movimientos_inventario_pg
+      (producto_id,tipo,delta_stock,delta_reservado,referencia,usuario_firebase)
+      VALUES($1,'RESERVAR',0,$2,$3,$4)`, [d.producto_id, d.cantidad, s.referencia_origen, uid]);
+  }
+  const updated = await db.query("UPDATE reservas_pg SET estatus='Preparado', actualizado_en=NOW() WHERE id=$1 RETURNING *", [s.id]);
+  return updated.rows[0];
+}
+
+async function entregar(db, id, body, uid) {
+  const s = await obtenerReserva(db, validateId(id));
+  if (s.estatus !== 'Preparado') throw httpError(409, 'Solo se entrega una solicitud Preparada.');
+  const metodo = metodoValido(String(body.tipoPago ?? 'Efectivo'));
+  const recibido = Number(body.montoRecibido);
+  const fiado = s.tipo === 'Fiado';
+  if (!fiado && (!Number.isFinite(recibido) || recibido < Number(s.total) - 0.001)) throw httpError(400, 'Importe recibido insuficiente.');
+  const detalles = await obtenerDetalles(db, s.id);
+  const productos = await productosBloqueados(db, detalles.map(d => Number(d.producto_id)));
+  const byId = new Map(productos.map(p => [Number(p.id), p]));
+  for (const d of detalles) {
+    const p = byId.get(Number(d.producto_id));
+    if (Number(p.reservado) + 1e-7 < Number(d.cantidad) || Number(p.existencias) + 1e-7 < Number(d.cantidad)) throw httpError(409, `Reserva insuficiente: ${p.nombre}`);
+  }
+  const requestId = `RESERVA:${s.id}`;
+  const v = await db.query(`INSERT INTO ventas_pg
+    (request_id, usuario_firebase, cliente, origen, tipo_pago, estatus, total, pagado_en)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [requestId, uid, s.cliente_nombre, s.tipo, fiado ? 'Pendiente' : metodo,
+      fiado ? 'Fiado' : 'Pagado', s.total, fiado ? null : new Date()]);
+  for (const d of detalles) {
+    const updated = await db.query(`UPDATE productos SET existencias=existencias-$1, reservado=reservado-$1
+      WHERE id=$2 AND existencias >= $1 AND reservado >= $1 RETURNING id`, [d.cantidad, d.producto_id]);
+    if (!updated.rowCount) throw httpError(409, 'Las existencias cambiaron durante la entrega.');
+    await db.query(`INSERT INTO venta_detalles_pg
+      (venta_id,producto_id,cantidad,precio_unitario,subtotal) VALUES($1,$2,$3,$4,$5)`,
+      [v.rows[0].id, d.producto_id, d.cantidad, d.precio_unitario, d.subtotal]);
+    await db.query(`INSERT INTO movimientos_inventario_pg
+      (producto_id,tipo,delta_stock,delta_reservado,referencia,usuario_firebase)
+      VALUES($1,'ENTREGA', $2, $2, $3, $4)`,
+      [d.producto_id, -Number(d.cantidad), s.referencia_origen, uid]);
+  }
+  const updated = await db.query(`UPDATE reservas_pg SET estatus=$2, venta_id=$3,
+    metodo_pago=$4, pagado_en=$5, actualizado_en=NOW() WHERE id=$1 RETURNING *`,
+    [s.id, fiado ? 'Entregado' : 'Pagado', v.rows[0].id,
+      fiado ? null : metodo, fiado ? null : new Date()]);
+  return { reserva: updated.rows[0], venta: v.rows[0], cambio: fiado ? null : (metodo === 'Efectivo' ? round2(recibido - Number(s.total)) : 0) };
+}
+
+async function cancelar(db, id, uid) {
+  const s = await obtenerReserva(db, validateId(id));
+  if (!['Pendiente','Preparado'].includes(s.estatus)) throw httpError(409, 'No se puede cancelar una entrega o solicitud ya pagada.');
+  if (s.estatus === 'Preparado') {
+    const detalles = await obtenerDetalles(db, s.id);
+    const productos = await productosBloqueados(db, detalles.map(d => Number(d.producto_id)));
+    const byId = new Map(productos.map(p => [Number(p.id), p]));
+    for (const d of detalles) {
+      if (Number(byId.get(Number(d.producto_id)).reservado) + 1e-7 < Number(d.cantidad)) throw httpError(409, 'Reserva insuficiente para cancelar.');
+    }
+    for (const d of detalles) {
+      const r = await db.query('UPDATE productos SET reservado=reservado-$1 WHERE id=$2 AND reservado >= $1 RETURNING id', [d.cantidad, d.producto_id]);
+      if (!r.rowCount) throw httpError(409, 'No se pudo liberar la reserva.');
+      await db.query(`INSERT INTO movimientos_inventario_pg
+        (producto_id,tipo,delta_stock,delta_reservado,referencia,usuario_firebase)
+        VALUES($1,'LIBERAR',0,$2,$3,$4)`, [d.producto_id, -Number(d.cantidad), s.referencia_origen, uid]);
+    }
+  }
+  const r = await db.query("UPDATE reservas_pg SET estatus='Rechazado', actualizado_en=NOW() WHERE id=$1 RETURNING *", [s.id]);
+  return r.rows[0];
+}
+
+async function liquidar(db, id, body) {
+  const s = await obtenerReserva(db, validateId(id));
+  if (s.tipo !== 'Fiado' || s.estatus !== 'Entregado' || !s.venta_id) throw httpError(409, 'Solo se puede liquidar un fiado Entregado, una sola vez.');
+  const metodo = metodoValido(String(body.tipoPago ?? 'Efectivo'));
+  const recibido = Number(body.montoRecibido);
+  if (!Number.isFinite(recibido) || recibido < Number(s.total) - 0.001) throw httpError(400, 'Importe recibido insuficiente.');
+  // No hay UPDATE a productos aquí: el stock se descontó al entregar.
+  const venta = await db.query(`UPDATE ventas_pg SET estatus='Pagado', tipo_pago=$2, pagado_en=NOW()
+    WHERE id=$1 AND estatus='Fiado' RETURNING *`, [s.venta_id, metodo]);
+  if (!venta.rowCount) throw httpError(409, 'La venta ya fue liquidada.');
+  const result = await db.query(`UPDATE reservas_pg SET estatus='Pagado',metodo_pago=$2,
+    pagado_en=NOW(),actualizado_en=NOW() WHERE id=$1 RETURNING *`, [s.id, metodo]);
+  return { reserva: result.rows[0], venta: venta.rows[0], cambio: metodo === 'Efectivo' ? round2(recibido - Number(s.total)) : 0 };
+}
+
+module.exports = { crear, preparar, entregar, cancelar, liquidar, obtenerDetalles };
+</file>
+
+<file path="backend/tests/apartadosEnLinea.test.js">
+'use strict';
+// Prueba el servicio REAL de reservas (ya con el parche de Stripe) con una base de datos simulada.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const service = require('../services/reservasPgService');
+
+function crearDb({ reserva, pago = null, tabla = true }) {
+  const llamadas = [];
+  return {
+    llamadas,
+    async query(sql, params) {
+      const q = sql.replace(/\s+/g, ' ').trim();
+      llamadas.push({ sql: q, params });
+      if (q.startsWith('SELECT * FROM reservas_pg WHERE id=$1')) return { rowCount: 1, rows: [reserva] };
+      if (q.includes('to_regclass')) return { rows: [{ t: tabla ? 'pagos_stripe' : null }] };
+      if (q.includes('FROM pagos_stripe')) return pago ? { rowCount: 1, rows: [pago] } : { rowCount: 0, rows: [] };
+      if (q.includes('FROM reserva_detalles_pg')) return { rowCount: 1, rows: [{ producto_id: 1, cantidad: '2', precio_unitario: '49.44', subtotal: '98.88', nombre: 'Agua', unidad_codigo: 'pza' }] };
+      if (q.includes('FROM productos WHERE id=ANY')) return { rowCount: 1, rows: [{ id: 1, nombre: 'Agua', unidad_codigo: 'pza', existencias: '10', reservado: '2', precio_venta: '49.44', activo: true }] };
+      if (q.startsWith('INSERT INTO ventas_pg')) return { rowCount: 1, rows: [{ id: 77, total: '98.88' }] };
+      if (q.startsWith('UPDATE productos')) return { rowCount: 1, rows: [{ id: 1 }] };
+      if (q.startsWith('UPDATE reservas_pg SET estatus=$2')) return { rowCount: 1, rows: [{ id: 5, estatus: params[1] }] };
+      if (q.startsWith("UPDATE reservas_pg SET estatus='Rechazado'")) return { rowCount: 1, rows: [{ id: 5, estatus: 'Rechazado' }] };
+      return { rowCount: 1, rows: [{}] };
+    },
+  };
+}
+const RESERVA = { id: 5, tipo: 'Apartado', estatus: 'Preparado', total: '98.88', cliente_nombre: 'Ana', referencia_origen: 'REF-5' };
+const PAGO = { session_id: 'cs_test_1', monto_centavos: 9888 };
+
+test('entregar: apartado PAGADO EN LÍNEA se entrega sin pedir dinero, como Tarjeta, y enlaza el pago', async () => {
+  const db = crearDb({ reserva: RESERVA, pago: PAGO });
+  const r = await service.entregar(db, 5, {}, 'staff1'); // sin tipoPago ni montoRecibido
+  const venta = db.llamadas.find((c) => c.sql.startsWith('INSERT INTO ventas_pg'));
+  assert.equal(venta.params[4], 'Tarjeta');
+  assert.equal(venta.params[5], 'Pagado');
+  const enlace = db.llamadas.find((c) => c.sql.startsWith('UPDATE pagos_stripe SET venta_request_id'));
+  assert.deepEqual(enlace.params, ['cs_test_1', 'RESERVA:5']);
+  assert.equal(r.cambio, 0);
+  assert.equal(r.reserva.estatus, 'Pagado');
+});
+
+test('entregar: ignora lo que mande el personal si ya estaba pagado (no se cobra de nuevo)', async () => {
+  const db = crearDb({ reserva: RESERVA, pago: PAGO });
+  await service.entregar(db, 5, { tipoPago: 'Efectivo', montoRecibido: 1 }, 'staff1');
+  assert.equal(db.llamadas.find((c) => c.sql.startsWith('INSERT INTO ventas_pg')).params[4], 'Tarjeta');
+});
+
+test('entregar: SIN pago en línea sigue exigiendo el importe (comportamiento de siempre)', async () => {
+  await assert.rejects(service.entregar(crearDb({ reserva: RESERVA }), 5, {}, 's'), { status: 400 });
+  await assert.rejects(service.entregar(crearDb({ reserva: RESERVA }), 5, { tipoPago: 'Efectivo', montoRecibido: 50 }, 's'), /insuficiente/);
+  const db = crearDb({ reserva: RESERVA });
+  const r = await service.entregar(db, 5, { tipoPago: 'Efectivo', montoRecibido: 100 }, 's');
+  assert.equal(r.cambio, 1.12);
+  assert.equal(db.llamadas.find((c) => c.sql.startsWith('INSERT INTO ventas_pg')).params[4], 'Efectivo');
+});
+
+test('entregar: si la tabla pagos_stripe no existe todo funciona como antes', async () => {
+  const db = crearDb({ reserva: RESERVA, tabla: false });
+  const r = await service.entregar(db, 5, { tipoPago: 'Efectivo', montoRecibido: 98.88 }, 's');
+  assert.equal(r.reserva.estatus, 'Pagado');
+  assert.ok(!db.llamadas.some((c) => c.sql.includes('FROM pagos_stripe')));
+});
+
+test('entregar: monto pagado distinto al total => 409 (no entrega)', async () => {
+  const db = crearDb({ reserva: RESERVA, pago: { session_id: 'cs_test_1', monto_centavos: 100 } });
+  await assert.rejects(service.entregar(db, 5, {}, 's'), { status: 409 });
+  assert.ok(!db.llamadas.some((c) => c.sql.startsWith('INSERT INTO ventas_pg')));
+});
+
+test('cancelar: un apartado pagado en línea NO se puede cancelar (hay que reembolsar primero)', async () => {
+  await assert.rejects(service.cancelar(crearDb({ reserva: RESERVA, pago: PAGO }), 5, 's'), /pagado en linea/);
+});
+
+test('cancelar: sin pago en línea se cancela normal', async () => {
+  const r = await service.cancelar(crearDb({ reserva: { ...RESERVA, estatus: 'Pendiente' } }), 5, 's');
+  assert.equal(r.estatus, 'Rechazado');
+});
+</file>
+
+<file path="backend/instalar_stripe.js">
+#!/usr/bin/env node
+'use strict';
+/*
+  Instalador de Stripe (modo prueba) para el backend del Punto de Venta.
+
+  Uso (desde la carpeta backend):   node instalar_stripe.js
+  O indicando la ruta:              node instalar_stripe.js C:\ruta\a\backend
+
+  Qué hace:
+   1. Respalda los 4 archivos que modifica (archivos *.bak_stripe).
+   2. Crea los archivos nuevos de Stripe (servicios, rutas y pruebas).
+   3. Modifica con cambios pequenos y exactos: server.js, pgCorteVentas.routes.js,
+      services/reservasPgService.js y routes/pgCorteSolicitudes.routes.js
+      (pago en linea de APARTADOS).
+   4. Valida la sintaxis; si algo falla, RESTAURA los respaldos.
+  Se puede ejecutar varias veces sin duplicar nada. No toca tu .env.
+*/
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const BACKEND = path.resolve(process.argv[2] || process.cwd());
+const NUEVOS = {
+  "services/stripeCliente.js": "J3VzZSBzdHJpY3QnOwovLyBDcmVhICh1bmEgc29sYSB2ZXopIGVsIGNsaWVudGUgZGUgU3RyaXBlIGEgcGFydGlyIGRlIFNUUklQRV9TRUNSRVRfS0VZLgovLyBSZWdsYSBkZSBzZWd1cmlkYWQ6IGVuIGVzdGUgcHJveWVjdG8gU09MTyBzZSBhY2VwdGFuIGNsYXZlcyBkZSBwcnVlYmEgKHNrX3Rlc3RfKS4KY29uc3QgU3RyaXBlID0gcmVxdWlyZSgnc3RyaXBlJyk7CgpsZXQgY2xpZW50ZSA9IG51bGw7CgpmdW5jdGlvbiBvYnRlbmVyU3RyaXBlKCkgewogIGlmIChjbGllbnRlKSByZXR1cm4gY2xpZW50ZTsKICBjb25zdCBjbGF2ZSA9IHByb2Nlc3MuZW52LlNUUklQRV9TRUNSRVRfS0VZIHx8ICcnOwogIGlmICghY2xhdmUpIHsKICAgIHRocm93IE9iamVjdC5hc3NpZ24obmV3IEVycm9yKCdTdHJpcGUgbm8gZXN0w6EgY29uZmlndXJhZG8gZW4gZWwgc2Vydmlkb3IuJyksIHsgc3RhdHVzOiA1MDMgfSk7CiAgfQogIGlmICghY2xhdmUuc3RhcnRzV2l0aCgnc2tfdGVzdF8nKSkgewogICAgdGhyb3cgT2JqZWN0LmFzc2lnbihuZXcgRXJyb3IoJ1NvbG8gc2UgcGVybWl0ZW4gY2xhdmVzIGRlIHBydWViYSBkZSBTdHJpcGUgKHNrX3Rlc3RfKS4nKSwgeyBzdGF0dXM6IDUwMCB9KTsKICB9CiAgY2xpZW50ZSA9IG5ldyBTdHJpcGUoY2xhdmUpOwogIHJldHVybiBjbGllbnRlOwp9Cgptb2R1bGUuZXhwb3J0cyA9IHsgb2J0ZW5lclN0cmlwZSB9Owo=",
+  "services/pagosStripe.js": "J3VzZSBzdHJpY3QnOwovLyBMw7NnaWNhIGRlIHBhZ29zIGNvbiBTdHJpcGUgQ2hlY2tvdXQgKG1vZG8gcHJ1ZWJhKS4KLy8gU2UgY29uc3RydXllIGNvbiAiZGVwZW5kZW5jaWFzIiAocG9vbCwgYWRhcHRhZG9yLCBzdHJpcGUpIHBhcmEgcG9kZXIgcHJvYmFybGEgc2luIGludGVybmV0LgoKY29uc3QgU1FMX1RBQkxBID0gYApDUkVBVEUgVEFCTEUgSUYgTk9UIEVYSVNUUyBwYWdvc19zdHJpcGUgKAogIHNlc3Npb25faWQgICAgICAgIFRFWFQgUFJJTUFSWSBLRVksCiAgcmVxdWVzdF9pZCAgICAgICAgVEVYVCBOT1QgTlVMTCwKICB1c3VhcmlvX2ZpcmViYXNlICBURVhUIE5PVCBOVUxMLAogIG1vbnRvX2NlbnRhdm9zICAgIElOVEVHRVIgTk9UIE5VTEwsCiAgbW9uZWRhICAgICAgICAgICAgVEVYVCBOT1QgTlVMTCBERUZBVUxUICdteG4nLAogIGVzdGFkbyAgICAgICAgICAgIFRFWFQgTk9UIE5VTEwgREVGQVVMVCAncGVuZGllbnRlJywKICBwYXltZW50X2ludGVudCAgICBURVhULAogIHZlbnRhX3JlcXVlc3RfaWQgIFRFWFQsCiAgY3JlYWRvX2VuICAgICAgICAgVElNRVNUQU1QVFogTk9UIE5VTEwgREVGQVVMVCBOT1coKSwKICBhY3R1YWxpemFkb19lbiAgICBUSU1FU1RBTVBUWiBOT1QgTlVMTCBERUZBVUxUIE5PVygpCik7CkNSRUFURSBJTkRFWCBJRiBOT1QgRVhJU1RTIGlkeF9wYWdvc19zdHJpcGVfcmVxdWVzdCBPTiBwYWdvc19zdHJpcGUocmVxdWVzdF9pZCk7YDsKCmZ1bmN0aW9uIGNyZWFyU2VydmljaW8oeyBwb29sLCBBLCBvYnRlbmVyU3RyaXBlLCBlbnYgPSBwcm9jZXNzLmVudiB9KSB7CiAgY29uc3QgbWluQ2VudGF2b3MgPSAoKSA9PiBOdW1iZXIoZW52LlNUUklQRV9NSU5fQ0VOVEFWT1MpIHx8IDEwMDA7IC8vICQxMC4wMCBNWE4gKGNvbmZpcm1hciBlbiBkb2NzIGRlIFN0cmlwZSkKICBjb25zdCBiYXNlVXJsID0gKCkgPT4gU3RyaW5nKGVudi5QVUJMSUNfQkFTRV9VUkwgfHwgJ2h0dHA6Ly9sb2NhbGhvc3Q6MzAwMCcpLnJlcGxhY2UoL1wvKyQvLCAnJyk7CgogIC8vIDEpIENyZWEgbGEgdGFibGEgc2kgbm8gZXhpc3RlIChhc8OtIG5vIHRpZW5lcyBxdWUgY29ycmVyIFNRTCBhIG1hbm8pLgogIGFzeW5jIGZ1bmN0aW9uIGFzZWd1cmFyVGFibGEoKSB7IGF3YWl0IHBvb2wucXVlcnkoU1FMX1RBQkxBKTsgfQoKICAvLyAyKSBDYWxjdWxhIGVsIHRvdGFsIEVOIEVMIFNFUlZJRE9SIGNvbiBsb3MgcHJlY2lvcyBkZSBQb3N0Z3JlU1FMCiAgLy8gICAgKG1pc21hIHJlZ2xhIHF1ZSBQT1NUIC9hcGkvdmVudGFzKS4gTnVuY2Egc2UgdXNhIGVsIHByZWNpbyBxdWUgbWFuZGEgZWwgY2xpZW50ZS4KICBhc3luYyBmdW5jdGlvbiBjYWxjdWxhclRvdGFsQ2VudGF2b3MoaXRlbXMpIHsKICAgIGNvbnN0IHJhdyA9IGF3YWl0IEEuY29udmVydEl0ZW1zKHBvb2wsIGl0ZW1zKTsKICAgIGNvbnN0IHF0eSA9IG5ldyBNYXAoKTsKICAgIGZvciAoY29uc3QgeCBvZiByYXcpIHF0eS5zZXQoeC5wcm9kdWN0b19pZCwgKHF0eS5nZXQoeC5wcm9kdWN0b19pZCkgfHwgMCkgKyB4LmNhbnRpZGFkKTsKICAgIGNvbnN0IGlkcyA9IFsuLi5xdHkua2V5cygpXS5zb3J0KChhLCBiKSA9PiBOdW1iZXIoYSkgLSBOdW1iZXIoYikpOwogICAgY29uc3QgciA9IGF3YWl0IHBvb2wucXVlcnkoCiAgICAgICdTRUxFQ1QgaWQsbm9tYnJlLHByZWNpb192ZW50YSx1bmlkYWRfY29kaWdvLGV4aXN0ZW5jaWFzLHJlc2VydmFkbyBGUk9NIHByb2R1Y3RvcyBXSEVSRSBpZD1BTlkoJDE6OmJpZ2ludFtdKSBBTkQgYWN0aXZvPVRSVUUnLAogICAgICBbaWRzXSk7CiAgICBpZiAoci5yb3dDb3VudCAhPT0gaWRzLmxlbmd0aCkgQS5mYWlsKDQwNCwgJ1Byb2R1Y3RvIG5vIGVuY29udHJhZG8uJyk7CiAgICBsZXQgdG90YWwgPSAwOwogICAgZm9yIChjb25zdCBwIG9mIHIucm93cykgewogICAgICBjb25zdCBxID0gcXR5LmdldChTdHJpbmcocC5pZCkpOwogICAgICBpZiAocC51bmlkYWRfY29kaWdvID09PSAncHphJyAmJiAhTnVtYmVyLmlzSW50ZWdlcihxKSkgQS5mYWlsKDQwMCwgYCR7cC5ub21icmV9OiBjYW50aWRhZCBlbnRlcmEgcmVxdWVyaWRhLmApOwogICAgICBpZiAoQS5udW0ocC5leGlzdGVuY2lhcykgLSBBLm51bShwLnJlc2VydmFkbykgKyAxZS04IDwgcSkgQS5mYWlsKDQwOSwgYEV4aXN0ZW5jaWFzIGluc3VmaWNpZW50ZXM6ICR7cC5ub21icmV9YCk7CiAgICAgIHRvdGFsICs9IE1hdGgucm91bmQoQS5udW0ocC5wcmVjaW9fdmVudGEpICogcSAqIDEwMCkgLyAxMDA7CiAgICB9CiAgICB0b3RhbCA9IE1hdGgucm91bmQodG90YWwgKiAxMDApIC8gMTAwOwogICAgcmV0dXJuIE1hdGgucm91bmQodG90YWwgKiAxMDApOwogIH0KCiAgLy8gMykgQWJyZSAobyByZXV0aWxpemEpIGxhIHNlc2nDs24gZGUgcGFnbyBkZSBTdHJpcGUgcGFyYSB1biBjb2JybyBpZGVudGlmaWNhZG8gcG9yIHJlcUlkLgogIGFzeW5jIGZ1bmN0aW9uIGFicmlyU2VzaW9uKHsgdWlkLCByZXFJZCwgY2VudGF2b3MsIG5vbWJyZSB9KSB7CiAgICBjb25zdCBzdHJpcGUgPSBvYnRlbmVyU3RyaXBlKCk7CiAgICBjb25zdCBtb250byA9IGNlbnRhdm9zIC8gMTAwOwoKICAgIGNvbnN0IHByZXYgPSBhd2FpdCBwb29sLnF1ZXJ5KAogICAgICBgU0VMRUNUIHNlc3Npb25faWQgRlJPTSBwYWdvc19zdHJpcGUKICAgICAgICBXSEVSRSByZXF1ZXN0X2lkPSQxIEFORCB1c3VhcmlvX2ZpcmViYXNlPSQyIEFORCBtb250b19jZW50YXZvcz0kMwogICAgICAgICAgQU5EIGVzdGFkbyBJTiAoJ3BlbmRpZW50ZScsJ3BhZ2FkbycpIEFORCBjcmVhZG9fZW4gPiBOT1coKSAtIElOVEVSVkFMICcyNSBtaW51dGVzJwogICAgICAgIE9SREVSIEJZIGNyZWFkb19lbiBERVNDIExJTUlUIDFgLCBbcmVxSWQsIHVpZCwgY2VudGF2b3NdKTsKICAgIGlmIChwcmV2LnJvd0NvdW50KSB7CiAgICAgIGNvbnN0IHMgPSBhd2FpdCBzdHJpcGUuY2hlY2tvdXQuc2Vzc2lvbnMucmV0cmlldmUocHJldi5yb3dzWzBdLnNlc3Npb25faWQpOwogICAgICBpZiAocy5wYXltZW50X3N0YXR1cyA9PT0gJ3BhaWQnKSByZXR1cm4geyBzZXNzaW9uX2lkOiBzLmlkLCBlc3RhZG86ICdwYWdhZG8nLCB1cmw6IG51bGwsIG1vbnRvIH07CiAgICAgIGlmIChzLnN0YXR1cyA9PT0gJ29wZW4nKSByZXR1cm4geyBzZXNzaW9uX2lkOiBzLmlkLCBlc3RhZG86ICdwZW5kaWVudGUnLCB1cmw6IHMudXJsLCBtb250byB9OwogICAgfQoKICAgIGNvbnN0IHNlc2lvbiA9IGF3YWl0IHN0cmlwZS5jaGVja291dC5zZXNzaW9ucy5jcmVhdGUoewogICAgICBtb2RlOiAncGF5bWVudCcsCiAgICAgIGxpbmVfaXRlbXM6IFt7IHF1YW50aXR5OiAxLCBwcmljZV9kYXRhOiB7IGN1cnJlbmN5OiAnbXhuJywgdW5pdF9hbW91bnQ6IGNlbnRhdm9zLCBwcm9kdWN0X2RhdGE6IHsgbmFtZTogbm9tYnJlIH0gfSB9XSwKICAgICAgY2xpZW50X3JlZmVyZW5jZV9pZDogcmVxSWQsCiAgICAgIG1ldGFkYXRhOiB7IHJlcXVlc3RfaWQ6IHJlcUlkLCB1aWQgfSwKICAgICAgZXhwaXJlc19hdDogTWF0aC5mbG9vcihEYXRlLm5vdygpIC8gMTAwMCkgKyAzMCAqIDYwLCAvLyAzMCBtaW4KICAgICAgc3VjY2Vzc191cmw6IGAke2Jhc2VVcmwoKX0vYXBpL3BhZ29zL2dyYWNpYXNgLAogICAgICBjYW5jZWxfdXJsOiBgJHtiYXNlVXJsKCl9L2FwaS9wYWdvcy9jYW5jZWxhZG9gLAogICAgfSk7CiAgICBhd2FpdCBwb29sLnF1ZXJ5KAogICAgICAnSU5TRVJUIElOVE8gcGFnb3Nfc3RyaXBlKHNlc3Npb25faWQscmVxdWVzdF9pZCx1c3VhcmlvX2ZpcmViYXNlLG1vbnRvX2NlbnRhdm9zKSBWQUxVRVMoJDEsJDIsJDMsJDQpJywKICAgICAgW3Nlc2lvbi5pZCwgcmVxSWQsIHVpZCwgY2VudGF2b3NdKTsKICAgIHJldHVybiB7IHNlc3Npb25faWQ6IHNlc2lvbi5pZCwgZXN0YWRvOiAncGVuZGllbnRlJywgdXJsOiBzZXNpb24udXJsLCBtb250byB9OwogIH0KCiAgLy8gM2EpIENvYnJvIGRlIHVuYSB2ZW50YSBlbiBjYWphIChjYXJyaXRvKTogZWwgdG90YWwgc2UgcmVjYWxjdWxhIGVuIGVsIHNlcnZpZG9yLgogIGFzeW5jIGZ1bmN0aW9uIGNyZWFyU2VzaW9uKHsgdWlkLCByZXF1ZXN0SWQsIGl0ZW1zIH0pIHsKICAgIGNvbnN0IHJlcUlkID0gU3RyaW5nKHJlcXVlc3RJZCB8fCAnJykudHJpbSgpLnNsaWNlKDAsIDEyMCk7CiAgICBpZiAoIXJlcUlkKSBBLmZhaWwoNDAwLCAnRmFsdGEgcmVxdWVzdF9pZC4nKTsKICAgIGNvbnN0IGNlbnRhdm9zID0gYXdhaXQgY2FsY3VsYXJUb3RhbENlbnRhdm9zKGl0ZW1zKTsKICAgIGlmIChjZW50YXZvcyA8IG1pbkNlbnRhdm9zKCkpIHsKICAgICAgQS5mYWlsKDQwMCwgYFN0cmlwZSByZXF1aWVyZSB1biBjb2JybyBtw61uaW1vIGRlICQkeyhtaW5DZW50YXZvcygpIC8gMTAwKS50b0ZpeGVkKDIpfSBNWE4uYCk7CiAgICB9CiAgICByZXR1cm4gYWJyaXJTZXNpb24oeyB1aWQsIHJlcUlkLCBjZW50YXZvcywgbm9tYnJlOiAnQ29tcHJhIGVuIHRpZW5kYScgfSk7CiAgfQoKICAvLyAzYikgUGFnbyBlbiBsw61uZWEgZGUgdW4gQVBBUlRBRE8uIFNvbG8gZWwgZHVlw7FvLCBzb2xvIHNpIGxhIHRpZW5kYSB5YSBsbyBwcmVwYXLDsy4KICAvLyAgICAgRWwgbW9udG8gZXMgZWwgdG90YWwgZ3VhcmRhZG8gZW4gbGEgcmVzZXJ2YSAobnVuY2EgbG8gbWFuZGEgZWwgY2xpZW50ZSkuCiAgYXN5bmMgZnVuY3Rpb24gY3JlYXJTZXNpb25BcGFydGFkbyh7IHVpZCwgcmVzZXJ2YUlkIH0pIHsKICAgIGNvbnN0IGlkID0gTnVtYmVyKHJlc2VydmFJZCk7CiAgICBpZiAoIU51bWJlci5pc1NhZmVJbnRlZ2VyKGlkKSB8fCBpZCA8IDEpIEEuZmFpbCg0MDAsICdJZGVudGlmaWNhZG9yIGRlIGFwYXJ0YWRvIGludsOhbGlkby4nKTsKICAgIGNvbnN0IHIgPSBhd2FpdCBwb29sLnF1ZXJ5KCdTRUxFQ1QgaWQsdGlwbyxlc3RhdHVzLGNsaWVudGVfdWlkLHRvdGFsIEZST00gcmVzZXJ2YXNfcGcgV0hFUkUgaWQ9JDEnLCBbaWRdKTsKICAgIGlmICghci5yb3dDb3VudCB8fCByLnJvd3NbMF0uY2xpZW50ZV91aWQgIT09IHVpZCkgQS5mYWlsKDQwNCwgJ0FwYXJ0YWRvIG5vIGVuY29udHJhZG8uJyk7IC8vIG5vIHJldmVsYSBzaSBleGlzdGUKICAgIGNvbnN0IHMgPSByLnJvd3NbMF07CiAgICBpZiAocy50aXBvICE9PSAnQXBhcnRhZG8nKSBBLmZhaWwoNDAwLCAnU29sbyBsb3MgYXBhcnRhZG9zIHNlIHBhZ2FuIGVuIGzDrW5lYS4nKTsKICAgIGlmIChzLmVzdGF0dXMgPT09ICdQZW5kaWVudGUnKSBBLmZhaWwoNDA5LCAnVHUgYXBhcnRhZG8gYcO6biBubyBoYSBzaWRvIHByZXBhcmFkbyBwb3IgbGEgdGllbmRhLiBQb2Ryw6FzIHBhZ2FybG8gY3VhbmRvIGVzdMOpIGxpc3RvLicpOwogICAgaWYgKHMuZXN0YXR1cyAhPT0gJ1ByZXBhcmFkbycpIEEuZmFpbCg0MDksICdFc3RlIGFwYXJ0YWRvIHlhIG5vIHNlIHB1ZWRlIHBhZ2FyIGVuIGzDrW5lYS4nKTsKICAgIGNvbnN0IHJlcUlkID0gYFJFU0VSVkE6JHtpZH1gOwogICAgY29uc3QgY2VudGF2b3MgPSBNYXRoLnJvdW5kKE51bWJlcihzLnRvdGFsKSAqIDEwMCk7CgogICAgLy8gU2kgeWEgZXN0w6EgcGFnYWRvIG5vIHNlIGNyZWEgb3RyYSBzZXNpw7NuIChldml0YSBjb2JyYXIgZG9zIHZlY2VzKS4KICAgIGNvbnN0IHBhZ2FkYSA9IGF3YWl0IHBvb2wucXVlcnkoYFNFTEVDVCBzZXNzaW9uX2lkIEZST00gcGFnb3Nfc3RyaXBlIFdIRVJFIHJlcXVlc3RfaWQ9JDEgQU5EIGVzdGFkbz0ncGFnYWRvJyBMSU1JVCAxYCwgW3JlcUlkXSk7CiAgICBpZiAocGFnYWRhLnJvd0NvdW50KSByZXR1cm4geyBzZXNzaW9uX2lkOiBwYWdhZGEucm93c1swXS5zZXNzaW9uX2lkLCBlc3RhZG86ICdwYWdhZG8nLCB1cmw6IG51bGwsIG1vbnRvOiBjZW50YXZvcyAvIDEwMCB9OwoKICAgIGlmIChjZW50YXZvcyA8IG1pbkNlbnRhdm9zKCkpIHsKICAgICAgQS5mYWlsKDQwMCwgYFN0cmlwZSByZXF1aWVyZSB1biBjb2JybyBtw61uaW1vIGRlICQkeyhtaW5DZW50YXZvcygpIC8gMTAwKS50b0ZpeGVkKDIpfSBNWE4uYCk7CiAgICB9CiAgICByZXR1cm4gYWJyaXJTZXNpb24oeyB1aWQsIHJlcUlkLCBjZW50YXZvcywgbm9tYnJlOiBgQXBhcnRhZG8gIyR7aWR9YCB9KTsKICB9CgogIC8vIDQpIEVzdGFkbyBkZWwgcGFnby4gU2kgc2lndWUgcGVuZGllbnRlLCBzZSBsZSBwcmVndW50YSBkaXJlY3RhbWVudGUgYSBTdHJpcGUKICAvLyAgICAoYXPDrSBmdW5jaW9uYSBhdW5xdWUgZWwgd2ViaG9vayB0YXJkZSBvIG5vIGVzdMOpIGNvbmZpZ3VyYWRvIGVuIGxvY2FsKS4KICBhc3luYyBmdW5jdGlvbiBjb25zdWx0YXJFc3RhZG8oeyB1aWQsIHNlc3Npb25JZCB9KSB7CiAgICBjb25zdCByID0gYXdhaXQgcG9vbC5xdWVyeSgnU0VMRUNUICogRlJPTSBwYWdvc19zdHJpcGUgV0hFUkUgc2Vzc2lvbl9pZD0kMSBBTkQgdXN1YXJpb19maXJlYmFzZT0kMicsIFtzZXNzaW9uSWQsIHVpZF0pOwogICAgaWYgKCFyLnJvd0NvdW50KSBBLmZhaWwoNDA0LCAnUGFnbyBubyBlbmNvbnRyYWRvLicpOwogICAgbGV0IGZpbGEgPSByLnJvd3NbMF07CiAgICBpZiAoZmlsYS5lc3RhZG8gPT09ICdwZW5kaWVudGUnKSB7CiAgICAgIGNvbnN0IHMgPSBhd2FpdCBvYnRlbmVyU3RyaXBlKCkuY2hlY2tvdXQuc2Vzc2lvbnMucmV0cmlldmUoc2Vzc2lvbklkKTsKICAgICAgaWYgKHMucGF5bWVudF9zdGF0dXMgPT09ICdwYWlkJyAmJiBzLmFtb3VudF90b3RhbCA9PT0gZmlsYS5tb250b19jZW50YXZvcykgewogICAgICAgIGF3YWl0IHBvb2wucXVlcnkoYFVQREFURSBwYWdvc19zdHJpcGUgU0VUIGVzdGFkbz0ncGFnYWRvJyxwYXltZW50X2ludGVudD0kMixhY3R1YWxpemFkb19lbj1OT1coKSBXSEVSRSBzZXNzaW9uX2lkPSQxIEFORCBlc3RhZG89J3BlbmRpZW50ZSdgLAogICAgICAgICAgW3Nlc3Npb25JZCwgcy5wYXltZW50X2ludGVudCB8fCBudWxsXSk7CiAgICAgICAgZmlsYSA9IHsgLi4uZmlsYSwgZXN0YWRvOiAncGFnYWRvJyB9OwogICAgICB9IGVsc2UgaWYgKHMuc3RhdHVzID09PSAnZXhwaXJlZCcpIHsKICAgICAgICBhd2FpdCBwb29sLnF1ZXJ5KGBVUERBVEUgcGFnb3Nfc3RyaXBlIFNFVCBlc3RhZG89J2V4cGlyYWRvJyxhY3R1YWxpemFkb19lbj1OT1coKSBXSEVSRSBzZXNzaW9uX2lkPSQxIEFORCBlc3RhZG89J3BlbmRpZW50ZSdgLCBbc2Vzc2lvbklkXSk7CiAgICAgICAgZmlsYSA9IHsgLi4uZmlsYSwgZXN0YWRvOiAnZXhwaXJhZG8nIH07CiAgICAgIH0KICAgIH0KICAgIHJldHVybiB7IHNlc3Npb25faWQ6IGZpbGEuc2Vzc2lvbl9pZCwgZXN0YWRvOiBmaWxhLmVzdGFkbywgbW9udG86IGZpbGEubW9udG9fY2VudGF2b3MgLyAxMDAsIHJlcXVlc3RfaWQ6IGZpbGEucmVxdWVzdF9pZCB9OwogIH0KCiAgLy8gNSkgRXZlbnRvcyBxdWUgU3RyaXBlIGVudsOtYSBhbCB3ZWJob29rICh5YSBjb24gbGEgZmlybWEgdmVyaWZpY2FkYSkuCiAgYXN5bmMgZnVuY3Rpb24gcHJvY2VzYXJFdmVudG8oZXZlbnRvKSB7CiAgICBjb25zdCBzID0gZXZlbnRvLmRhdGEgJiYgZXZlbnRvLmRhdGEub2JqZWN0OwogICAgaWYgKCFzKSByZXR1cm47CiAgICBpZiAoZXZlbnRvLnR5cGUgPT09ICdjaGVja291dC5zZXNzaW9uLmNvbXBsZXRlZCcgfHwgZXZlbnRvLnR5cGUgPT09ICdjaGVja291dC5zZXNzaW9uLmFzeW5jX3BheW1lbnRfc3VjY2VlZGVkJykgewogICAgICBpZiAocy5wYXltZW50X3N0YXR1cyA9PT0gJ3BhaWQnKSB7CiAgICAgICAgYXdhaXQgcG9vbC5xdWVyeSgKICAgICAgICAgIGBVUERBVEUgcGFnb3Nfc3RyaXBlIFNFVCBlc3RhZG89J3BhZ2FkbycscGF5bWVudF9pbnRlbnQ9JDIsYWN0dWFsaXphZG9fZW49Tk9XKCkKICAgICAgICAgICAgV0hFUkUgc2Vzc2lvbl9pZD0kMSBBTkQgbW9udG9fY2VudGF2b3M9JDMgQU5EIGVzdGFkbz0ncGVuZGllbnRlJ2AsCiAgICAgICAgICBbcy5pZCwgcy5wYXltZW50X2ludGVudCB8fCBudWxsLCBzLmFtb3VudF90b3RhbF0pOwogICAgICB9CiAgICB9IGVsc2UgaWYgKGV2ZW50by50eXBlID09PSAnY2hhcmdlLnJlZnVuZGVkJykgewogICAgICAvLyBSZWVtYm9sc28gVE9UQUwgaGVjaG8gZGVzZGUgZWwgcGFuZWwgZGUgU3RyaXBlOiBsaWJlcmEgZWwgYXBhcnRhZG8gcGFyYSBwb2RlciBjYW5jZWxhcmxvLgogICAgICBpZiAocy5yZWZ1bmRlZCA9PT0gdHJ1ZSAmJiBzLnBheW1lbnRfaW50ZW50KSB7CiAgICAgICAgYXdhaXQgcG9vbC5xdWVyeShgVVBEQVRFIHBhZ29zX3N0cmlwZSBTRVQgZXN0YWRvPSdyZWVtYm9sc2FkbycsYWN0dWFsaXphZG9fZW49Tk9XKCkgV0hFUkUgcGF5bWVudF9pbnRlbnQ9JDEgQU5EIGVzdGFkbz0ncGFnYWRvJ2AsIFtzLnBheW1lbnRfaW50ZW50XSk7CiAgICAgIH0KICAgIH0gZWxzZSBpZiAoZXZlbnRvLnR5cGUgPT09ICdjaGVja291dC5zZXNzaW9uLmV4cGlyZWQnKSB7CiAgICAgIGF3YWl0IHBvb2wucXVlcnkoYFVQREFURSBwYWdvc19zdHJpcGUgU0VUIGVzdGFkbz0nZXhwaXJhZG8nLGFjdHVhbGl6YWRvX2VuPU5PVygpIFdIRVJFIHNlc3Npb25faWQ9JDEgQU5EIGVzdGFkbz0ncGVuZGllbnRlJ2AsIFtzLmlkXSk7CiAgICB9CiAgfQoKICAvLyA2KSBNYW5lamFkb3IgZGVsIHdlYmhvb2suIFJFUVVJRVJFIGVsIGN1ZXJwbyBjcnVkbyAoQnVmZmVyKTogdmVyIHNlcnZlci5qcy4KICBhc3luYyBmdW5jdGlvbiB3ZWJob29rKHJlcSwgcmVzKSB7CiAgICBsZXQgZXZlbnRvOwogICAgdHJ5IHsKICAgICAgZXZlbnRvID0gb2J0ZW5lclN0cmlwZSgpLndlYmhvb2tzLmNvbnN0cnVjdEV2ZW50KHJlcS5ib2R5LCByZXEuaGVhZGVyc1snc3RyaXBlLXNpZ25hdHVyZSddLCBlbnYuU1RSSVBFX1dFQkhPT0tfU0VDUkVUKTsKICAgIH0gY2F0Y2ggKGUpIHsKICAgICAgY29uc29sZS53YXJuKCdbU3RyaXBlIHdlYmhvb2tdIGZpcm1hIGludsOhbGlkYSBvIHNpbiBjb25maWd1cmFyOicsIGUubWVzc2FnZSk7CiAgICAgIHJldHVybiByZXMuc3RhdHVzKDQwMCkuc2VuZCgnRmlybWEgZGUgd2ViaG9vayBpbnbDoWxpZGEuJyk7CiAgICB9CiAgICB0cnkgewogICAgICBhd2FpdCBwcm9jZXNhckV2ZW50byhldmVudG8pOwogICAgICByZXR1cm4gcmVzLmpzb24oeyByZWNpYmlkbzogdHJ1ZSB9KTsKICAgIH0gY2F0Y2ggKGUpIHsKICAgICAgY29uc29sZS5lcnJvcignW1N0cmlwZSB3ZWJob29rXSBlcnJvciBhbCBwcm9jZXNhcjonLCBlLm1lc3NhZ2UpOwogICAgICByZXR1cm4gcmVzLnN0YXR1cyg1MDApLmpzb24oeyBlcnJvcjogJ05vIHNlIHB1ZG8gcHJvY2VzYXIgZWwgZXZlbnRvLicgfSk7IC8vIFN0cmlwZSByZWludGVudGFyw6EKICAgIH0KICB9CgogIHJldHVybiB7IGFzZWd1cmFyVGFibGEsIGNhbGN1bGFyVG90YWxDZW50YXZvcywgY3JlYXJTZXNpb24sIGNyZWFyU2VzaW9uQXBhcnRhZG8sIGNvbnN1bHRhckVzdGFkbywgcHJvY2VzYXJFdmVudG8sIHdlYmhvb2sgfTsKfQoKbW9kdWxlLmV4cG9ydHMgPSB7IGNyZWFyU2VydmljaW8gfTsK",
+  "services/pagosEnLinea.js": "J3VzZSBzdHJpY3QnOwovLyBDb25zdWx0YXMgZGUgU09MTyBMRUNUVVJBIHNvYnJlIHBhZ29zIGVuIGzDrW5lYS4gTm8gZGVwZW5kZSBkZSBsYSBsaWJyZXLDrWEgZGUgU3RyaXBlLAovLyB5IHNpIGFsZ28gZmFsbGEgZGV2dWVsdmUgInNpbiBwYWdvcyIgcGFyYSBubyByb21wZXIgbnVuY2EgZWwgbGlzdGFkbyBkZSBzb2xpY2l0dWRlcy4KCmFzeW5jIGZ1bmN0aW9uIHJlc2VydmFzUGFnYWRhcyhwb29sLCBpZHMpIHsKICBjb25zdCBsaXN0YSA9IFsuLi5uZXcgU2V0KChpZHMgfHwgW10pLm1hcChOdW1iZXIpLmZpbHRlcihOdW1iZXIuaXNTYWZlSW50ZWdlcikpXTsKICBpZiAoIWxpc3RhLmxlbmd0aCkgcmV0dXJuIG5ldyBTZXQoKTsKICB0cnkgewogICAgY29uc3QgdCA9IGF3YWl0IHBvb2wucXVlcnkoIlNFTEVDVCB0b19yZWdjbGFzcygncHVibGljLnBhZ29zX3N0cmlwZScpIEFTIHQiKTsKICAgIGlmICghdC5yb3dzWzBdLnQpIHJldHVybiBuZXcgU2V0KCk7CiAgICBjb25zdCByID0gYXdhaXQgcG9vbC5xdWVyeSgKICAgICAgIlNFTEVDVCByZXF1ZXN0X2lkIEZST00gcGFnb3Nfc3RyaXBlIFdIRVJFIGVzdGFkbz0ncGFnYWRvJyBBTkQgcmVxdWVzdF9pZCA9IEFOWSgkMTo6dGV4dFtdKSIsCiAgICAgIFtsaXN0YS5tYXAoKGkpID0+IGBSRVNFUlZBOiR7aX1gKV0pOwogICAgcmV0dXJuIG5ldyBTZXQoci5yb3dzLm1hcCgoeCkgPT4gTnVtYmVyKFN0cmluZyh4LnJlcXVlc3RfaWQpLnNsaWNlKDgpKSkpOyAvLyAnUkVTRVJWQTonID0gOCBjYXJhY3RlcmVzCiAgfSBjYXRjaCAoZSkgewogICAgY29uc29sZS5lcnJvcignW3BhZ29zIGVuIGzDrW5lYV0nLCBlLm1lc3NhZ2UpOwogICAgcmV0dXJuIG5ldyBTZXQoKTsKICB9Cn0KCm1vZHVsZS5leHBvcnRzID0geyByZXNlcnZhc1BhZ2FkYXMgfTsK",
+  "routes/pagos.routes.js": "J3VzZSBzdHJpY3QnOwpjb25zdCBleHByZXNzID0gcmVxdWlyZSgnZXhwcmVzcycpOwpjb25zdCBBID0gcmVxdWlyZSgnLi4vc2VydmljZXMvcGdBZGFwdGFkb3InKTsKY29uc3QgcGVybWl0aXJSb2xlcyA9IHJlcXVpcmUoJy4uL21pZGRsZXdhcmUvcGVybWl0aXJSb2xlcycpOwpjb25zdCB7IG9idGVuZXJTdHJpcGUgfSA9IHJlcXVpcmUoJy4uL3NlcnZpY2VzL3N0cmlwZUNsaWVudGUnKTsKY29uc3QgeyBjcmVhclNlcnZpY2lvIH0gPSByZXF1aXJlKCcuLi9zZXJ2aWNlcy9wYWdvc1N0cmlwZScpOwoKLy8gU2VndXJpZGFkOiBqYW3DoXMgYXJyYW5jYXIgZWwgc2Vydmlkb3IgY29uIHVuYSBjbGF2ZSBkZSBwcm9kdWNjacOzbi4KaWYgKChwcm9jZXNzLmVudi5TVFJJUEVfU0VDUkVUX0tFWSB8fCAnJykuc3RhcnRzV2l0aCgnc2tfbGl2ZScpKSB7CiAgdGhyb3cgbmV3IEVycm9yKCdTVFJJUEVfU0VDUkVUX0tFWSBlcyBkZSBwcm9kdWNjacOzbiAoc2tfbGl2ZSkuIEVzdGUgcHJveWVjdG8gc29sbyBhZG1pdGUgc2tfdGVzdF8uJyk7Cn0KCmNvbnN0IHNlcnZpY2lvID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2w6IEEucG9vbCwgQSwgb2J0ZW5lclN0cmlwZSB9KTsKc2VydmljaW8uYXNlZ3VyYXJUYWJsYSgpLmNhdGNoKChlKSA9PiBjb25zb2xlLmVycm9yKCdbU3RyaXBlXSBObyBzZSBwdWRvIGNyZWFyIHBhZ29zX3N0cmlwZTonLCBlLm1lc3NhZ2UpKTsKCmNvbnN0IHJvdXRlciA9IGV4cHJlc3MuUm91dGVyKCk7CmNvbnN0IHBlcnNvbmFsID0gcGVybWl0aXJSb2xlcygnQWRtaW5pc3RyYWRvcicsICdTdXBlcmFkbWluaXN0cmFkb3InLCAnVmVuZGVkb3InLCAnRW1wbGVhZG8nKTsKY29uc3QgcGVyc29uYWxZQ2xpZW50ZSA9IHBlcm1pdGlyUm9sZXMoJ0FkbWluaXN0cmFkb3InLCAnU3VwZXJhZG1pbmlzdHJhZG9yJywgJ1ZlbmRlZG9yJywgJ0VtcGxlYWRvJywgJ0NsaWVudGUnKTsKY29uc3Qgc29sb0NsaWVudGUgPSBwZXJtaXRpclJvbGVzKCdDbGllbnRlJyk7CgovLyBFcnJvcmVzOiBsb3MgZGUgU3RyaXBlIG5vIHNlIG11ZXN0cmFuIGNvbXBsZXRvcyBhbCBjbGllbnRlIChzZSByZWdpc3RyYW4gZW4gZWwgc2Vydmlkb3IpLgpmdW5jdGlvbiByZXNwb25kZXJFcnJvcihyZXMsIGUpIHsKICBpZiAoZSAmJiBlLnN0YXR1cykgcmV0dXJuIHJlcy5zdGF0dXMoZS5zdGF0dXMpLmpzb24oeyBlcnJvcjogZS5tZXNzYWdlIH0pOwogIGNvbnNvbGUuZXJyb3IoJ1tTdHJpcGVdJywgZSAmJiBlLm1lc3NhZ2UpOwogIGlmIChlICYmIGUudHlwZSAmJiBTdHJpbmcoZS50eXBlKS5zdGFydHNXaXRoKCdTdHJpcGUnKSkgewogICAgcmV0dXJuIHJlcy5zdGF0dXMoNTAyKS5qc29uKHsgZXJyb3I6ICdObyBzZSBwdWRvIGNvbXVuaWNhciBjb24gU3RyaXBlLiBJbnRlbnRhIGRlIG51ZXZvLicgfSk7CiAgfQogIHJldHVybiByZXMuc3RhdHVzKDUwMCkuanNvbih7IGVycm9yOiAnTm8gZnVlIHBvc2libGUgcHJvY2VzYXIgZWwgcGFnby4nIH0pOwp9CgovLyBQT1NUIC9hcGkvcGFnb3MvY3JlYXItc2VzaW9uICB7IHJlcXVlc3RfaWQsIGl0ZW1zOlt7cHJvZHVjdF9pZCwgcXVhbnRpdHl9XSB9CnJvdXRlci5wb3N0KCcvY3JlYXItc2VzaW9uJywgLi4ucGVyc29uYWwsIGFzeW5jIChyZXEsIHJlcykgPT4gewogIHRyeSB7CiAgICBjb25zdCByID0gYXdhaXQgc2VydmljaW8uY3JlYXJTZXNpb24oeyB1aWQ6IHJlcS51c2VyLnVpZCwgcmVxdWVzdElkOiByZXEuYm9keSAmJiByZXEuYm9keS5yZXF1ZXN0X2lkLCBpdGVtczogcmVxLmJvZHkgJiYgcmVxLmJvZHkuaXRlbXMgfSk7CiAgICByZXMuc3RhdHVzKDIwMSkuanNvbihyKTsKICB9IGNhdGNoIChlKSB7IHJlc3BvbmRlckVycm9yKHJlcywgZSk7IH0KfSk7CgovLyBQT1NUIC9hcGkvcGFnb3MvYXBhcnRhZG8vOmlkL2NyZWFyLXNlc2lvbiAgIChlbCBjbGllbnRlIHBhZ2Egc3UgYXBhcnRhZG8geWEgcHJlcGFyYWRvKQpyb3V0ZXIucG9zdCgnL2FwYXJ0YWRvLzppZC9jcmVhci1zZXNpb24nLCAuLi5zb2xvQ2xpZW50ZSwgYXN5bmMgKHJlcSwgcmVzKSA9PiB7CiAgdHJ5IHsKICAgIHJlcy5zdGF0dXMoMjAxKS5qc29uKGF3YWl0IHNlcnZpY2lvLmNyZWFyU2VzaW9uQXBhcnRhZG8oeyB1aWQ6IHJlcS51c2VyLnVpZCwgcmVzZXJ2YUlkOiByZXEucGFyYW1zLmlkIH0pKTsKICB9IGNhdGNoIChlKSB7IHJlc3BvbmRlckVycm9yKHJlcywgZSk7IH0KfSk7CgovLyBHRVQgL2FwaS9wYWdvcy9lc3RhZG8vOnNlc3Npb25JZCAgKGNhZGEgdXN1YXJpbyBzb2xvIHZlIHN1cyBwcm9waW9zIHBhZ29zKQpyb3V0ZXIuZ2V0KCcvZXN0YWRvLzpzZXNzaW9uSWQnLCAuLi5wZXJzb25hbFlDbGllbnRlLCBhc3luYyAocmVxLCByZXMpID0+IHsKICB0cnkgewogICAgY29uc3Qgc2Vzc2lvbklkID0gU3RyaW5nKHJlcS5wYXJhbXMuc2Vzc2lvbklkIHx8ICcnKTsKICAgIGlmICghL15jc190ZXN0X1tBLVphLXowLTlfXSskLy50ZXN0KHNlc3Npb25JZCkpIHJldHVybiByZXMuc3RhdHVzKDQwMCkuanNvbih7IGVycm9yOiAnSWRlbnRpZmljYWRvciBkZSBzZXNpw7NuIGludsOhbGlkby4nIH0pOwogICAgcmVzLmpzb24oYXdhaXQgc2VydmljaW8uY29uc3VsdGFyRXN0YWRvKHsgdWlkOiByZXEudXNlci51aWQsIHNlc3Npb25JZCB9KSk7CiAgfSBjYXRjaCAoZSkgeyByZXNwb25kZXJFcnJvcihyZXMsIGUpOyB9Cn0pOwoKLy8gUMOhZ2luYXMgc2ltcGxlcyBhIGxhcyBxdWUgU3RyaXBlIHJlZ3Jlc2EgYWwgY2xpZW50ZSAocMO6YmxpY2FzLCBzaW4gZGF0b3MpLgpjb25zdCBwYWdpbmEgPSAodGl0dWxvLCB0ZXh0bykgPT4gYDwhZG9jdHlwZSBodG1sPjxodG1sIGxhbmc9ImVzIj48bWV0YSBjaGFyc2V0PSJ1dGYtOCI+CjxtZXRhIG5hbWU9InZpZXdwb3J0IiBjb250ZW50PSJ3aWR0aD1kZXZpY2Utd2lkdGgsaW5pdGlhbC1zY2FsZT0xIj48dGl0bGU+JHt0aXR1bG99PC90aXRsZT4KPGJvZHkgc3R5bGU9ImZvbnQtZmFtaWx5OnNhbnMtc2VyaWY7dGV4dC1hbGlnbjpjZW50ZXI7cGFkZGluZzo0OHB4Ij48aDI+JHt0aXR1bG99PC9oMj48cD4ke3RleHRvfTwvcD48L2JvZHk+PC9odG1sPmA7CnJvdXRlci5nZXQoJy9ncmFjaWFzJywgKHJlcSwgcmVzKSA9PiByZXMudHlwZSgnaHRtbCcpLnNlbmQocGFnaW5hKCdQYWdvIHJlY2liaWRvJywgJ1lhIHB1ZWRlcyBjZXJyYXIgZXN0YSBwZXN0YcOxYSB5IHZvbHZlciBhbCBwdW50byBkZSB2ZW50YS4nKSkpOwpyb3V0ZXIuZ2V0KCcvY2FuY2VsYWRvJywgKHJlcSwgcmVzKSA9PiByZXMudHlwZSgnaHRtbCcpLnNlbmQocGFnaW5hKCdQYWdvIGNhbmNlbGFkbycsICdObyBzZSByZWFsaXrDsyBuaW5nw7puIGNvYnJvLiBDaWVycmEgZXN0YSBwZXN0YcOxYSB5IHZ1ZWx2ZSBhbCBwdW50byBkZSB2ZW50YS4nKSkpOwoKbW9kdWxlLmV4cG9ydHMgPSB7IHJvdXRlciwgd2ViaG9vazogc2VydmljaW8ud2ViaG9vayB9Owo=",
+  "tests/pagosStripe.test.js": "J3VzZSBzdHJpY3QnOwpjb25zdCB0ZXN0ID0gcmVxdWlyZSgnbm9kZTp0ZXN0Jyk7CmNvbnN0IGFzc2VydCA9IHJlcXVpcmUoJ25vZGU6YXNzZXJ0L3N0cmljdCcpOwpjb25zdCBTdHJpcGUgPSByZXF1aXJlKCdzdHJpcGUnKTsKY29uc3QgeyBjcmVhclNlcnZpY2lvIH0gPSByZXF1aXJlKCcuLi9zZXJ2aWNlcy9wYWdvc1N0cmlwZScpOwoKLy8gLS0tLSBEb2JsZXMgZGUgcHJ1ZWJhIChzaW4gYmFzZSBkZSBkYXRvcyBuaSBpbnRlcm5ldCkgLS0tLQpjb25zdCBBID0gewogIGZhaWwoc3RhdHVzLCBtc2cpIHsgdGhyb3cgT2JqZWN0LmFzc2lnbihuZXcgRXJyb3IobXNnKSwgeyBzdGF0dXMgfSk7IH0sCiAgbnVtOiBOdW1iZXIsCiAgY29udmVydEl0ZW1zOiBhc3luYyAoZGIsIGl0ZW1zKSA9PiBpdGVtcy5tYXAoKGkpID0+ICh7IHByb2R1Y3RvX2lkOiBTdHJpbmcoaS5wcm9kdWN0X2lkKSwgY2FudGlkYWQ6IE51bWJlcihpLnF1YW50aXR5KSB9KSksCn07CmZ1bmN0aW9uIGNyZWFyUG9vbChyZXNwdWVzdGFzID0gW10pIHsKICBjb25zdCBsbGFtYWRhcyA9IFtdOwogIHJldHVybiB7CiAgICBsbGFtYWRhcywKICAgIGFzeW5jIHF1ZXJ5KHNxbCwgcGFyYW1zKSB7CiAgICAgIGxsYW1hZGFzLnB1c2goeyBzcWw6IHNxbC5yZXBsYWNlKC9ccysvZywgJyAnKS50cmltKCksIHBhcmFtcyB9KTsKICAgICAgZm9yIChjb25zdCBbcGF0cm9uLCByZXNwXSBvZiByZXNwdWVzdGFzKSBpZiAoc3FsLmluY2x1ZGVzKHBhdHJvbikpIHJldHVybiB0eXBlb2YgcmVzcCA9PT0gJ2Z1bmN0aW9uJyA/IHJlc3AocGFyYW1zKSA6IHJlc3A7CiAgICAgIHJldHVybiB7IHJvd0NvdW50OiAwLCByb3dzOiBbXSB9OwogICAgfSwKICB9Owp9CmNvbnN0IFBST0RVQ1RPUyA9IHsgcm93Q291bnQ6IDIsIHJvd3M6IFsKICB7IGlkOiAxLCBub21icmU6ICdHYWxsZXRhcycsIHByZWNpb192ZW50YTogJzEwLjUwJywgdW5pZGFkX2NvZGlnbzogJ3B6YScsIGV4aXN0ZW5jaWFzOiAnMjAnLCByZXNlcnZhZG86ICcwJyB9LAogIHsgaWQ6IDIsIG5vbWJyZTogJ1JlZnJlc2NvJywgcHJlY2lvX3ZlbnRhOiAnMy4zMycsIHVuaWRhZF9jb2RpZ286ICdwemEnLCBleGlzdGVuY2lhczogJzIwJywgcmVzZXJ2YWRvOiAnMCcgfSwKXSB9Owpjb25zdCBJVEVNUyA9IFt7IHByb2R1Y3RfaWQ6IDEsIHF1YW50aXR5OiAyIH0sIHsgcHJvZHVjdF9pZDogMiwgcXVhbnRpdHk6IDMgfV07IC8vIDIxLjAwICsgOS45OSA9IDMwLjk5CmNvbnN0IGVudiA9IHsgU1RSSVBFX1dFQkhPT0tfU0VDUkVUOiAnd2hzZWNfcHJ1ZWJhJywgUFVCTElDX0JBU0VfVVJMOiAnaHR0cDovL2xvY2FsaG9zdDozMDAwJyB9OwoKdGVzdCgnZWwgdG90YWwgc2UgY2FsY3VsYSBlbiBlbCBzZXJ2aWRvciwgZW4gY2VudGF2b3MgZXhhY3RvcycsIGFzeW5jICgpID0+IHsKICBjb25zdCBzID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2w6IGNyZWFyUG9vbChbWydGUk9NIHByb2R1Y3RvcycsIFBST0RVQ1RPU11dKSwgQSwgb2J0ZW5lclN0cmlwZTogKCkgPT4gbnVsbCwgZW52IH0pOwogIGFzc2VydC5lcXVhbChhd2FpdCBzLmNhbGN1bGFyVG90YWxDZW50YXZvcyhJVEVNUyksIDMwOTkpOwp9KTsKCnRlc3QoJ3JlY2hhemEgc2kgbm8gaGF5IGV4aXN0ZW5jaWFzIHN1ZmljaWVudGVzJywgYXN5bmMgKCkgPT4gewogIGNvbnN0IHBvYnJlID0geyByb3dDb3VudDogMSwgcm93czogW3sgLi4uUFJPRFVDVE9TLnJvd3NbMF0sIGV4aXN0ZW5jaWFzOiAnMScgfV0gfTsKICBjb25zdCBzID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2w6IGNyZWFyUG9vbChbWydGUk9NIHByb2R1Y3RvcycsIHBvYnJlXV0pLCBBLCBvYnRlbmVyU3RyaXBlOiAoKSA9PiBudWxsLCBlbnYgfSk7CiAgYXdhaXQgYXNzZXJ0LnJlamVjdHMocy5jYWxjdWxhclRvdGFsQ2VudGF2b3MoW3sgcHJvZHVjdF9pZDogMSwgcXVhbnRpdHk6IDIgfV0pLCB7IHN0YXR1czogNDA5IH0pOwp9KTsKCnRlc3QoJ3JlY2hhemEgcHJvZHVjdG8gaW5leGlzdGVudGUnLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgcyA9IGNyZWFyU2VydmljaW8oeyBwb29sOiBjcmVhclBvb2woW1snRlJPTSBwcm9kdWN0b3MnLCB7IHJvd0NvdW50OiAxLCByb3dzOiBbUFJPRFVDVE9TLnJvd3NbMF1dIH1dXSksIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+IG51bGwsIGVudiB9KTsKICBhd2FpdCBhc3NlcnQucmVqZWN0cyhzLmNhbGN1bGFyVG90YWxDZW50YXZvcyhJVEVNUyksIHsgc3RhdHVzOiA0MDQgfSk7Cn0pOwoKdGVzdCgnY3JlYXJTZXNpb246IG1hbmRhIGEgU3RyaXBlIGVsIG1vbnRvIGRlbCBzZXJ2aWRvciwgZW4gbXhuLCBjb24gZXhwaXJhY2nDs24nLCBhc3luYyAoKSA9PiB7CiAgbGV0IGFyZ3M7CiAgY29uc3Qgc3RyaXBlID0geyBjaGVja291dDogeyBzZXNzaW9uczogeyBjcmVhdGU6IGFzeW5jIChhKSA9PiB7IGFyZ3MgPSBhOyByZXR1cm4geyBpZDogJ2NzX3Rlc3RfYWJjJywgdXJsOiAnaHR0cHM6Ly9jaGVja291dC5zdHJpcGUuY29tL2MvcGF5L2NzX3Rlc3RfYWJjJyB9OyB9IH0gfSB9OwogIGNvbnN0IHBvb2wgPSBjcmVhclBvb2woW1snRlJPTSBwcm9kdWN0b3MnLCBQUk9EVUNUT1NdXSk7CiAgY29uc3QgcyA9IGNyZWFyU2VydmljaW8oeyBwb29sLCBBLCBvYnRlbmVyU3RyaXBlOiAoKSA9PiBzdHJpcGUsIGVudiB9KTsKICBjb25zdCByID0gYXdhaXQgcy5jcmVhclNlc2lvbih7IHVpZDogJ3UxJywgcmVxdWVzdElkOiAndmVudGFfMScsIGl0ZW1zOiBJVEVNUyB9KTsKICBhc3NlcnQuZXF1YWwoYXJncy5saW5lX2l0ZW1zWzBdLnByaWNlX2RhdGEudW5pdF9hbW91bnQsIDMwOTkpOwogIGFzc2VydC5lcXVhbChhcmdzLmxpbmVfaXRlbXNbMF0ucHJpY2VfZGF0YS5jdXJyZW5jeSwgJ214bicpOwogIGFzc2VydC5lcXVhbChhcmdzLm1vZGUsICdwYXltZW50Jyk7CiAgYXNzZXJ0LmVxdWFsKGFyZ3MubWV0YWRhdGEucmVxdWVzdF9pZCwgJ3ZlbnRhXzEnKTsKICBhc3NlcnQub2soYXJncy5leHBpcmVzX2F0ID4gRGF0ZS5ub3coKSAvIDEwMDApOwogIGFzc2VydC5lcXVhbChhcmdzLnN1Y2Nlc3NfdXJsLCAnaHR0cDovL2xvY2FsaG9zdDozMDAwL2FwaS9wYWdvcy9ncmFjaWFzJyk7CiAgYXNzZXJ0LmRlZXBFcXVhbChyLCB7IHNlc3Npb25faWQ6ICdjc190ZXN0X2FiYycsIGVzdGFkbzogJ3BlbmRpZW50ZScsIHVybDogJ2h0dHBzOi8vY2hlY2tvdXQuc3RyaXBlLmNvbS9jL3BheS9jc190ZXN0X2FiYycsIG1vbnRvOiAzMC45OSB9KTsKICBhc3NlcnQub2socG9vbC5sbGFtYWRhcy5zb21lKChjKSA9PiBjLnNxbC5zdGFydHNXaXRoKCdJTlNFUlQgSU5UTyBwYWdvc19zdHJpcGUnKSAmJiBjLnBhcmFtc1szXSA9PT0gMzA5OSkpOwp9KTsKCnRlc3QoJ2NyZWFyU2VzaW9uOiByZWNoYXphIG1vbnRvcyBtZW5vcmVzIGFsIG3DrW5pbW8nLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgYmFyYXRvID0geyByb3dDb3VudDogMSwgcm93czogW3sgLi4uUFJPRFVDVE9TLnJvd3NbMV0gfV0gfTsKICBjb25zdCBzID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2w6IGNyZWFyUG9vbChbWydGUk9NIHByb2R1Y3RvcycsIGJhcmF0b11dKSwgQSwgb2J0ZW5lclN0cmlwZTogKCkgPT4gKHt9KSwgZW52IH0pOwogIGF3YWl0IGFzc2VydC5yZWplY3RzKHMuY3JlYXJTZXNpb24oeyB1aWQ6ICd1MScsIHJlcXVlc3RJZDogJ3YnLCBpdGVtczogW3sgcHJvZHVjdF9pZDogMiwgcXVhbnRpdHk6IDEgfV0gfSksIHsgc3RhdHVzOiA0MDAgfSk7Cn0pOwoKdGVzdCgnY3JlYXJTZXNpb246IHNpbiByZXF1ZXN0X2lkIGZhbGxhJywgYXN5bmMgKCkgPT4gewogIGNvbnN0IHMgPSBjcmVhclNlcnZpY2lvKHsgcG9vbDogY3JlYXJQb29sKCksIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+ICh7fSksIGVudiB9KTsKICBhd2FpdCBhc3NlcnQucmVqZWN0cyhzLmNyZWFyU2VzaW9uKHsgdWlkOiAndTEnLCByZXF1ZXN0SWQ6ICcnLCBpdGVtczogSVRFTVMgfSksIHsgc3RhdHVzOiA0MDAgfSk7Cn0pOwoKdGVzdCgnY3JlYXJTZXNpb246IHJldXRpbGl6YSBsYSBzZXNpw7NuIGFiaWVydGEgZGVsIG1pc21vIGNhcnJpdG8gKGV2aXRhIGRvYmxlIGNvYnJvKScsIGFzeW5jICgpID0+IHsKICBsZXQgY3JlYWRhcyA9IDA7CiAgY29uc3Qgc3RyaXBlID0geyBjaGVja291dDogeyBzZXNzaW9uczogewogICAgcmV0cmlldmU6IGFzeW5jICgpID0+ICh7IGlkOiAnY3NfdGVzdF92aWVqYScsIHN0YXR1czogJ29wZW4nLCBwYXltZW50X3N0YXR1czogJ3VucGFpZCcsIHVybDogJ2h0dHBzOi8vY2hlY2tvdXQuc3RyaXBlLmNvbS94JyB9KSwKICAgIGNyZWF0ZTogYXN5bmMgKCkgPT4geyBjcmVhZGFzKys7IHJldHVybiB7IGlkOiAnY3NfdGVzdF9udWV2YScsIHVybDogJ3UnIH07IH0gfSB9IH07CiAgY29uc3QgcG9vbCA9IGNyZWFyUG9vbChbWydGUk9NIHByb2R1Y3RvcycsIFBST0RVQ1RPU10sIFsnRlJPTSBwYWdvc19zdHJpcGUnLCB7IHJvd0NvdW50OiAxLCByb3dzOiBbeyBzZXNzaW9uX2lkOiAnY3NfdGVzdF92aWVqYScgfV0gfV1dKTsKICBjb25zdCBzID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2wsIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+IHN0cmlwZSwgZW52IH0pOwogIGNvbnN0IHIgPSBhd2FpdCBzLmNyZWFyU2VzaW9uKHsgdWlkOiAndTEnLCByZXF1ZXN0SWQ6ICd2ZW50YV8xJywgaXRlbXM6IElURU1TIH0pOwogIGFzc2VydC5lcXVhbChyLnNlc3Npb25faWQsICdjc190ZXN0X3ZpZWphJyk7CiAgYXNzZXJ0LmVxdWFsKGNyZWFkYXMsIDApOwp9KTsKCnRlc3QoJ2NvbnN1bHRhckVzdGFkbzogbWFyY2EgcGFnYWRvIGN1YW5kbyBTdHJpcGUgY29uZmlybWEgeSBlbCBtb250byBjb2luY2lkZScsIGFzeW5jICgpID0+IHsKICBjb25zdCBmaWxhID0geyBzZXNzaW9uX2lkOiAnY3NfdGVzdF8xJywgcmVxdWVzdF9pZDogJ3YxJywgdXN1YXJpb19maXJlYmFzZTogJ3UxJywgbW9udG9fY2VudGF2b3M6IDMwOTksIGVzdGFkbzogJ3BlbmRpZW50ZScgfTsKICBjb25zdCBwb29sID0gY3JlYXJQb29sKFtbJ1NFTEVDVCAqIEZST00gcGFnb3Nfc3RyaXBlJywgeyByb3dDb3VudDogMSwgcm93czogW2ZpbGFdIH1dXSk7CiAgY29uc3Qgc3RyaXBlID0geyBjaGVja291dDogeyBzZXNzaW9uczogeyByZXRyaWV2ZTogYXN5bmMgKCkgPT4gKHsgcGF5bWVudF9zdGF0dXM6ICdwYWlkJywgYW1vdW50X3RvdGFsOiAzMDk5LCBwYXltZW50X2ludGVudDogJ3BpXzEnLCBzdGF0dXM6ICdjb21wbGV0ZScgfSkgfSB9IH07CiAgY29uc3QgciA9IGF3YWl0IGNyZWFyU2VydmljaW8oeyBwb29sLCBBLCBvYnRlbmVyU3RyaXBlOiAoKSA9PiBzdHJpcGUsIGVudiB9KS5jb25zdWx0YXJFc3RhZG8oeyB1aWQ6ICd1MScsIHNlc3Npb25JZDogJ2NzX3Rlc3RfMScgfSk7CiAgYXNzZXJ0LmVxdWFsKHIuZXN0YWRvLCAncGFnYWRvJyk7CiAgYXNzZXJ0Lm9rKHBvb2wubGxhbWFkYXMuc29tZSgoYykgPT4gYy5zcWwuaW5jbHVkZXMoIlNFVCBlc3RhZG89J3BhZ2FkbyciKSkpOwp9KTsKCnRlc3QoJ2NvbnN1bHRhckVzdGFkbzogTk8gbWFyY2EgcGFnYWRvIHNpIGVsIG1vbnRvIGRlIFN0cmlwZSBubyBjb2luY2lkZScsIGFzeW5jICgpID0+IHsKICBjb25zdCBmaWxhID0geyBzZXNzaW9uX2lkOiAnY3NfdGVzdF8xJywgcmVxdWVzdF9pZDogJ3YxJywgdXN1YXJpb19maXJlYmFzZTogJ3UxJywgbW9udG9fY2VudGF2b3M6IDMwOTksIGVzdGFkbzogJ3BlbmRpZW50ZScgfTsKICBjb25zdCBwb29sID0gY3JlYXJQb29sKFtbJ1NFTEVDVCAqIEZST00gcGFnb3Nfc3RyaXBlJywgeyByb3dDb3VudDogMSwgcm93czogW2ZpbGFdIH1dXSk7CiAgY29uc3Qgc3RyaXBlID0geyBjaGVja291dDogeyBzZXNzaW9uczogeyByZXRyaWV2ZTogYXN5bmMgKCkgPT4gKHsgcGF5bWVudF9zdGF0dXM6ICdwYWlkJywgYW1vdW50X3RvdGFsOiAxMDAsIHN0YXR1czogJ2NvbXBsZXRlJyB9KSB9IH0gfTsKICBjb25zdCByID0gYXdhaXQgY3JlYXJTZXJ2aWNpbyh7IHBvb2wsIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+IHN0cmlwZSwgZW52IH0pLmNvbnN1bHRhckVzdGFkbyh7IHVpZDogJ3UxJywgc2Vzc2lvbklkOiAnY3NfdGVzdF8xJyB9KTsKICBhc3NlcnQuZXF1YWwoci5lc3RhZG8sICdwZW5kaWVudGUnKTsKfSk7Cgp0ZXN0KCdjb25zdWx0YXJFc3RhZG86IHVuIHVzdWFyaW8gbm8gcHVlZGUgdmVyIGVsIHBhZ28gZGUgb3RybyAoNDA0KScsIGFzeW5jICgpID0+IHsKICBjb25zdCBwb29sID0gY3JlYXJQb29sKCk7IC8vIGxhIGNvbnN1bHRhIGZpbHRyYSBwb3IgdXN1YXJpbyB5IG5vIGRldnVlbHZlIGZpbGFzCiAgYXdhaXQgYXNzZXJ0LnJlamVjdHMoY3JlYXJTZXJ2aWNpbyh7IHBvb2wsIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+ICh7fSksIGVudiB9KS5jb25zdWx0YXJFc3RhZG8oeyB1aWQ6ICdvdHJvJywgc2Vzc2lvbklkOiAnY3NfdGVzdF8xJyB9KSwgeyBzdGF0dXM6IDQwNCB9KTsKICBhc3NlcnQuZGVlcEVxdWFsKHBvb2wubGxhbWFkYXNbMF0ucGFyYW1zLCBbJ2NzX3Rlc3RfMScsICdvdHJvJ10pOwp9KTsKCnRlc3QoJ3Byb2Nlc2FyRXZlbnRvOiBwYWdhZG8gYWN0dWFsaXphOyBzaW4gcGFnYXIgbyBldmVudG8gZGVzY29ub2NpZG8gbm8gaGFjZW4gbmFkYScsIGFzeW5jICgpID0+IHsKICBjb25zdCBwb29sID0gY3JlYXJQb29sKCk7IGNvbnN0IHMgPSBjcmVhclNlcnZpY2lvKHsgcG9vbCwgQSwgb2J0ZW5lclN0cmlwZTogKCkgPT4gKHt9KSwgZW52IH0pOwogIGF3YWl0IHMucHJvY2VzYXJFdmVudG8oeyB0eXBlOiAnY2hlY2tvdXQuc2Vzc2lvbi5jb21wbGV0ZWQnLCBkYXRhOiB7IG9iamVjdDogeyBpZDogJ2NzX3Rlc3RfMScsIHBheW1lbnRfc3RhdHVzOiAndW5wYWlkJywgYW1vdW50X3RvdGFsOiAzMDk5IH0gfSB9KTsKICBhd2FpdCBzLnByb2Nlc2FyRXZlbnRvKHsgdHlwZTogJ290cm8uZXZlbnRvJywgZGF0YTogeyBvYmplY3Q6IHsgaWQ6ICd4JyB9IH0gfSk7CiAgYXNzZXJ0LmVxdWFsKHBvb2wubGxhbWFkYXMubGVuZ3RoLCAwKTsKICBhd2FpdCBzLnByb2Nlc2FyRXZlbnRvKHsgdHlwZTogJ2NoZWNrb3V0LnNlc3Npb24uY29tcGxldGVkJywgZGF0YTogeyBvYmplY3Q6IHsgaWQ6ICdjc190ZXN0XzEnLCBwYXltZW50X3N0YXR1czogJ3BhaWQnLCBhbW91bnRfdG90YWw6IDMwOTksIHBheW1lbnRfaW50ZW50OiAncGlfOScgfSB9IH0pOwogIGFzc2VydC5lcXVhbChwb29sLmxsYW1hZGFzLmxlbmd0aCwgMSk7CiAgYXNzZXJ0LmRlZXBFcXVhbChwb29sLmxsYW1hZGFzWzBdLnBhcmFtcywgWydjc190ZXN0XzEnLCAncGlfOScsIDMwOTldKTsKICBhd2FpdCBzLnByb2Nlc2FyRXZlbnRvKHsgdHlwZTogJ2NoZWNrb3V0LnNlc3Npb24uZXhwaXJlZCcsIGRhdGE6IHsgb2JqZWN0OiB7IGlkOiAnY3NfdGVzdF8yJyB9IH0gfSk7CiAgYXNzZXJ0Lm1hdGNoKHBvb2wubGxhbWFkYXNbMV0uc3FsLCAvZXN0YWRvPSdleHBpcmFkbycvKTsKfSk7CgovLyAtLS0tIFdlYmhvb2sgY29uIGxhIGxpYnJlcsOtYSBSRUFMIGRlIFN0cmlwZSAoZmlybWEgdmVyZGFkZXJhKSAtLS0tCmZ1bmN0aW9uIHJlc0ZhbHNvKCkgeyBjb25zdCByID0geyBjb2RpZ286IDIwMCB9OyByLnN0YXR1cyA9IChjKSA9PiB7IHIuY29kaWdvID0gYzsgcmV0dXJuIHI7IH07IHIuanNvbiA9IChvKSA9PiB7IHIuY3VlcnBvID0gbzsgcmV0dXJuIHI7IH07IHIuc2VuZCA9ICh0KSA9PiB7IHIuY3VlcnBvID0gdDsgcmV0dXJuIHI7IH07IHJldHVybiByOyB9CmNvbnN0IHN0cmlwZVJlYWwgPSBuZXcgU3RyaXBlKCdza190ZXN0X2NsYXZlX2ZhbHNhX3BhcmFfcHJ1ZWJhcycpOwpjb25zdCBFVkVOVE8gPSBKU09OLnN0cmluZ2lmeSh7IGlkOiAnZXZ0XzEnLCBvYmplY3Q6ICdldmVudCcsIHR5cGU6ICdjaGVja291dC5zZXNzaW9uLmNvbXBsZXRlZCcsCiAgZGF0YTogeyBvYmplY3Q6IHsgaWQ6ICdjc190ZXN0XzEnLCBvYmplY3Q6ICdjaGVja291dC5zZXNzaW9uJywgcGF5bWVudF9zdGF0dXM6ICdwYWlkJywgYW1vdW50X3RvdGFsOiAzMDk5LCBwYXltZW50X2ludGVudDogJ3BpXzEnIH0gfSB9KTsKY29uc3QgZmlybWFyID0gKGN1ZXJwbykgPT4gc3RyaXBlUmVhbC53ZWJob29rcy5nZW5lcmF0ZVRlc3RIZWFkZXJTdHJpbmcoeyBwYXlsb2FkOiBjdWVycG8sIHNlY3JldDogZW52LlNUUklQRV9XRUJIT09LX1NFQ1JFVCB9KTsKCnRlc3QoJ3dlYmhvb2s6IGZpcm1hIHbDoWxpZGEgY29uIGN1ZXJwbyBjcnVkbyA9PiAyMDAgeSBhY3R1YWxpemEgZWwgcGFnbycsIGFzeW5jICgpID0+IHsKICBjb25zdCBwb29sID0gY3JlYXJQb29sKCk7IGNvbnN0IHMgPSBjcmVhclNlcnZpY2lvKHsgcG9vbCwgQSwgb2J0ZW5lclN0cmlwZTogKCkgPT4gc3RyaXBlUmVhbCwgZW52IH0pOwogIGNvbnN0IHJlcyA9IHJlc0ZhbHNvKCk7CiAgYXdhaXQgcy53ZWJob29rKHsgYm9keTogQnVmZmVyLmZyb20oRVZFTlRPKSwgaGVhZGVyczogeyAnc3RyaXBlLXNpZ25hdHVyZSc6IGZpcm1hcihFVkVOVE8pIH0gfSwgcmVzKTsKICBhc3NlcnQuZXF1YWwocmVzLmNvZGlnbywgMjAwKTsKICBhc3NlcnQuZXF1YWwocG9vbC5sbGFtYWRhcy5sZW5ndGgsIDEpOwp9KTsKCnRlc3QoJ3dlYmhvb2s6IGZpcm1hIGludsOhbGlkYSA9PiA0MDAgeSBubyB0b2NhIGxhIGJhc2UgZGUgZGF0b3MnLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgcG9vbCA9IGNyZWFyUG9vbCgpOyBjb25zdCBzID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2wsIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+IHN0cmlwZVJlYWwsIGVudiB9KTsKICBjb25zdCByZXMgPSByZXNGYWxzbygpOwogIGF3YWl0IHMud2ViaG9vayh7IGJvZHk6IEJ1ZmZlci5mcm9tKEVWRU5UTyksIGhlYWRlcnM6IHsgJ3N0cmlwZS1zaWduYXR1cmUnOiAndD0xLHYxPWFiYycgfSB9LCByZXMpOwogIGFzc2VydC5lcXVhbChyZXMuY29kaWdvLCA0MDApOwogIGFzc2VydC5lcXVhbChwb29sLmxsYW1hZGFzLmxlbmd0aCwgMCk7Cn0pOwoKdGVzdCgnd2ViaG9vazogY3VlcnBvIGFsdGVyYWRvIGRlc3B1w6lzIGRlIGZpcm1hciA9PiA0MDAnLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgcG9vbCA9IGNyZWFyUG9vbCgpOyBjb25zdCBzID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2wsIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+IHN0cmlwZVJlYWwsIGVudiB9KTsKICBjb25zdCByZXMgPSByZXNGYWxzbygpOwogIGF3YWl0IHMud2ViaG9vayh7IGJvZHk6IEJ1ZmZlci5mcm9tKEVWRU5UTy5yZXBsYWNlKCczMDk5JywgJzEnKSksIGhlYWRlcnM6IHsgJ3N0cmlwZS1zaWduYXR1cmUnOiBmaXJtYXIoRVZFTlRPKSB9IH0sIHJlcyk7CiAgYXNzZXJ0LmVxdWFsKHJlcy5jb2RpZ28sIDQwMCk7Cn0pOwoKdGVzdCgnd2ViaG9vazogc2kgZWwgY3VlcnBvIGxsZWdhIHlhIGNvbnZlcnRpZG8gYSBvYmpldG8gKGV4cHJlc3MuanNvbiBhbnRlcykgPT4gNDAwJywgYXN5bmMgKCkgPT4gewogIGNvbnN0IHBvb2wgPSBjcmVhclBvb2woKTsgY29uc3QgcyA9IGNyZWFyU2VydmljaW8oeyBwb29sLCBBLCBvYnRlbmVyU3RyaXBlOiAoKSA9PiBzdHJpcGVSZWFsLCBlbnYgfSk7CiAgY29uc3QgcmVzID0gcmVzRmFsc28oKTsKICBhd2FpdCBzLndlYmhvb2soeyBib2R5OiBKU09OLnBhcnNlKEVWRU5UTyksIGhlYWRlcnM6IHsgJ3N0cmlwZS1zaWduYXR1cmUnOiBmaXJtYXIoRVZFTlRPKSB9IH0sIHJlcyk7CiAgYXNzZXJ0LmVxdWFsKHJlcy5jb2RpZ28sIDQwMCk7Cn0pOwoKdGVzdCgnd2ViaG9vazogc2luIGZpcm1hIG8gc2luIFNUUklQRV9XRUJIT09LX1NFQ1JFVCA9PiA0MDAnLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgcyA9IGNyZWFyU2VydmljaW8oeyBwb29sOiBjcmVhclBvb2woKSwgQSwgb2J0ZW5lclN0cmlwZTogKCkgPT4gc3RyaXBlUmVhbCwgZW52OiB7fSB9KTsKICBjb25zdCByZXMgPSByZXNGYWxzbygpOwogIGF3YWl0IHMud2ViaG9vayh7IGJvZHk6IEJ1ZmZlci5mcm9tKEVWRU5UTyksIGhlYWRlcnM6IHsgJ3N0cmlwZS1zaWduYXR1cmUnOiBmaXJtYXIoRVZFTlRPKSB9IH0sIHJlcyk7CiAgYXNzZXJ0LmVxdWFsKHJlcy5jb2RpZ28sIDQwMCk7Cn0pOwoKLy8gPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09Ci8vIFBhZ28gZW4gbMOtbmVhIGRlIEFQQVJUQURPUwovLyA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KY29uc3QgeyByZXNlcnZhc1BhZ2FkYXMgfSA9IHJlcXVpcmUoJy4uL3NlcnZpY2VzL3BhZ29zRW5MaW5lYScpOwpjb25zdCBBUEFSVEFETyA9IHsgcm93Q291bnQ6IDEsIHJvd3M6IFt7IGlkOiA1LCB0aXBvOiAnQXBhcnRhZG8nLCBlc3RhdHVzOiAnUHJlcGFyYWRvJywgY2xpZW50ZV91aWQ6ICdjMScsIHRvdGFsOiAnOTguODgnIH1dIH07CmNvbnN0IGNvbkFwYXJ0YWRvID0gKGZpbGEgPSB7fSkgPT4gKHsgcm93Q291bnQ6IDEsIHJvd3M6IFt7IC4uLkFQQVJUQURPLnJvd3NbMF0sIC4uLmZpbGEgfV0gfSk7CmNvbnN0IHN0cmlwZUNvbkNyZWF0ZSA9IChyZWdpc3RybykgPT4gKHsgY2hlY2tvdXQ6IHsgc2Vzc2lvbnM6IHsgY3JlYXRlOiBhc3luYyAoYSkgPT4geyByZWdpc3Ryby5hcmdzID0gYTsgcmV0dXJuIHsgaWQ6ICdjc190ZXN0X2FwJywgdXJsOiAnaHR0cHM6Ly9jaGVja291dC5zdHJpcGUuY29tL2FwJyB9OyB9IH0gfSB9KTsKCnRlc3QoJ2FwYXJ0YWRvOiBjcmVhIGxhIHNlc2nDs24gY29uIGVsIHRvdGFsIGd1YXJkYWRvIGVuIGxhIHJlc2VydmEgKDk4Ljg4ID0+IDk4ODggY2VudGF2b3MpJywgYXN5bmMgKCkgPT4gewogIGNvbnN0IHJlZyA9IHt9OyBjb25zdCBwb29sID0gY3JlYXJQb29sKFtbJ0ZST00gcmVzZXJ2YXNfcGcnLCBBUEFSVEFET11dKTsKICBjb25zdCBzID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2wsIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+IHN0cmlwZUNvbkNyZWF0ZShyZWcpLCBlbnYgfSk7CiAgY29uc3QgciA9IGF3YWl0IHMuY3JlYXJTZXNpb25BcGFydGFkbyh7IHVpZDogJ2MxJywgcmVzZXJ2YUlkOiAnNScgfSk7CiAgYXNzZXJ0LmVxdWFsKHJlZy5hcmdzLmxpbmVfaXRlbXNbMF0ucHJpY2VfZGF0YS51bml0X2Ftb3VudCwgOTg4OCk7CiAgYXNzZXJ0LmVxdWFsKHJlZy5hcmdzLmNsaWVudF9yZWZlcmVuY2VfaWQsICdSRVNFUlZBOjUnKTsKICBhc3NlcnQuZGVlcEVxdWFsKHIsIHsgc2Vzc2lvbl9pZDogJ2NzX3Rlc3RfYXAnLCBlc3RhZG86ICdwZW5kaWVudGUnLCB1cmw6ICdodHRwczovL2NoZWNrb3V0LnN0cmlwZS5jb20vYXAnLCBtb250bzogOTguODggfSk7CiAgYXNzZXJ0Lm9rKHBvb2wubGxhbWFkYXMuc29tZSgoYykgPT4gYy5zcWwuc3RhcnRzV2l0aCgnSU5TRVJUIElOVE8gcGFnb3Nfc3RyaXBlJykgJiYgYy5wYXJhbXNbMV0gPT09ICdSRVNFUlZBOjUnICYmIGMucGFyYW1zWzNdID09PSA5ODg4KSk7Cn0pOwoKdGVzdCgnYXBhcnRhZG86IHVuIGNsaWVudGUgTk8gcHVlZGUgcGFnYXIgZWwgYXBhcnRhZG8gZGUgb3RybyAoNDA0KScsIGFzeW5jICgpID0+IHsKICBjb25zdCBzID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2w6IGNyZWFyUG9vbChbWydGUk9NIHJlc2VydmFzX3BnJywgQVBBUlRBRE9dXSksIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+ICh7fSksIGVudiB9KTsKICBhd2FpdCBhc3NlcnQucmVqZWN0cyhzLmNyZWFyU2VzaW9uQXBhcnRhZG8oeyB1aWQ6ICdvdHJvJywgcmVzZXJ2YUlkOiAnNScgfSksIHsgc3RhdHVzOiA0MDQgfSk7Cn0pOwoKdGVzdCgnYXBhcnRhZG86IHJlc2VydmEgaW5leGlzdGVudGUgPT4gNDA0OyBpZCBpbnbDoWxpZG8gPT4gNDAwJywgYXN5bmMgKCkgPT4gewogIGNvbnN0IHMgPSBjcmVhclNlcnZpY2lvKHsgcG9vbDogY3JlYXJQb29sKCksIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+ICh7fSksIGVudiB9KTsKICBhd2FpdCBhc3NlcnQucmVqZWN0cyhzLmNyZWFyU2VzaW9uQXBhcnRhZG8oeyB1aWQ6ICdjMScsIHJlc2VydmFJZDogJzUnIH0pLCB7IHN0YXR1czogNDA0IH0pOwogIGF3YWl0IGFzc2VydC5yZWplY3RzKHMuY3JlYXJTZXNpb25BcGFydGFkbyh7IHVpZDogJ2MxJywgcmVzZXJ2YUlkOiAnYWJjJyB9KSwgeyBzdGF0dXM6IDQwMCB9KTsKICBhd2FpdCBhc3NlcnQucmVqZWN0cyhzLmNyZWFyU2VzaW9uQXBhcnRhZG8oeyB1aWQ6ICdjMScsIHJlc2VydmFJZDogJy0zJyB9KSwgeyBzdGF0dXM6IDQwMCB9KTsKfSk7Cgp0ZXN0KCdhcGFydGFkbzogc29sbyBBcGFydGFkbyB5IHNvbG8gY3VhbmRvIGxhIHRpZW5kYSB5YSBsbyBwcmVwYXLDsycsIGFzeW5jICgpID0+IHsKICBjb25zdCBtayA9IChmaWxhKSA9PiBjcmVhclNlcnZpY2lvKHsgcG9vbDogY3JlYXJQb29sKFtbJ0ZST00gcmVzZXJ2YXNfcGcnLCBjb25BcGFydGFkbyhmaWxhKV1dKSwgQSwgb2J0ZW5lclN0cmlwZTogKCkgPT4gKHt9KSwgZW52IH0pOwogIGF3YWl0IGFzc2VydC5yZWplY3RzKG1rKHsgdGlwbzogJ0ZpYWRvJyB9KS5jcmVhclNlc2lvbkFwYXJ0YWRvKHsgdWlkOiAnYzEnLCByZXNlcnZhSWQ6ICc1JyB9KSwgeyBzdGF0dXM6IDQwMCB9KTsKICBhd2FpdCBhc3NlcnQucmVqZWN0cyhtayh7IGVzdGF0dXM6ICdQZW5kaWVudGUnIH0pLmNyZWFyU2VzaW9uQXBhcnRhZG8oeyB1aWQ6ICdjMScsIHJlc2VydmFJZDogJzUnIH0pLCAvYcO6biBubyBoYSBzaWRvIHByZXBhcmFkby8pOwogIGF3YWl0IGFzc2VydC5yZWplY3RzKG1rKHsgZXN0YXR1czogJ1BhZ2FkbycgfSkuY3JlYXJTZXNpb25BcGFydGFkbyh7IHVpZDogJ2MxJywgcmVzZXJ2YUlkOiAnNScgfSksIHsgc3RhdHVzOiA0MDkgfSk7CiAgYXdhaXQgYXNzZXJ0LnJlamVjdHMobWsoeyBlc3RhdHVzOiAnUmVjaGF6YWRvJyB9KS5jcmVhclNlc2lvbkFwYXJ0YWRvKHsgdWlkOiAnYzEnLCByZXNlcnZhSWQ6ICc1JyB9KSwgeyBzdGF0dXM6IDQwOSB9KTsKfSk7Cgp0ZXN0KCdhcGFydGFkbzogc2kgeWEgZXN0w6EgcGFnYWRvIE5PIHNlIGNyZWEgb3RyYSBzZXNpw7NuIChldml0YSBkb2JsZSBjb2JybyknLCBhc3luYyAoKSA9PiB7CiAgbGV0IGNyZWFkYXMgPSAwOwogIGNvbnN0IHN0cmlwZSA9IHsgY2hlY2tvdXQ6IHsgc2Vzc2lvbnM6IHsgY3JlYXRlOiBhc3luYyAoKSA9PiB7IGNyZWFkYXMrKzsgcmV0dXJuIHt9OyB9IH0gfSB9OwogIGNvbnN0IHBvb2wgPSBjcmVhclBvb2woW1snRlJPTSByZXNlcnZhc19wZycsIEFQQVJUQURPXSwgWyJlc3RhZG89J3BhZ2FkbycgTElNSVQgMSIsIHsgcm93Q291bnQ6IDEsIHJvd3M6IFt7IHNlc3Npb25faWQ6ICdjc190ZXN0X3ZpZWphJyB9XSB9XV0pOwogIGNvbnN0IHIgPSBhd2FpdCBjcmVhclNlcnZpY2lvKHsgcG9vbCwgQSwgb2J0ZW5lclN0cmlwZTogKCkgPT4gc3RyaXBlLCBlbnYgfSkuY3JlYXJTZXNpb25BcGFydGFkbyh7IHVpZDogJ2MxJywgcmVzZXJ2YUlkOiAnNScgfSk7CiAgYXNzZXJ0LmVxdWFsKHIuZXN0YWRvLCAncGFnYWRvJyk7CiAgYXNzZXJ0LmVxdWFsKHIuc2Vzc2lvbl9pZCwgJ2NzX3Rlc3RfdmllamEnKTsKICBhc3NlcnQuZXF1YWwoY3JlYWRhcywgMCk7Cn0pOwoKdGVzdCgnd2ViaG9vayBjaGFyZ2UucmVmdW5kZWQ6IHJlZW1ib2xzbyBUT1RBTCBtYXJjYSByZWVtYm9sc2FkbzsgcGFyY2lhbCBzZSBpZ25vcmEnLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgcG9vbCA9IGNyZWFyUG9vbCgpOyBjb25zdCBzID0gY3JlYXJTZXJ2aWNpbyh7IHBvb2wsIEEsIG9idGVuZXJTdHJpcGU6ICgpID0+ICh7fSksIGVudiB9KTsKICBhd2FpdCBzLnByb2Nlc2FyRXZlbnRvKHsgdHlwZTogJ2NoYXJnZS5yZWZ1bmRlZCcsIGRhdGE6IHsgb2JqZWN0OiB7IHJlZnVuZGVkOiBmYWxzZSwgcGF5bWVudF9pbnRlbnQ6ICdwaV8xJyB9IH0gfSk7CiAgYXNzZXJ0LmVxdWFsKHBvb2wubGxhbWFkYXMubGVuZ3RoLCAwKTsKICBhd2FpdCBzLnByb2Nlc2FyRXZlbnRvKHsgdHlwZTogJ2NoYXJnZS5yZWZ1bmRlZCcsIGRhdGE6IHsgb2JqZWN0OiB7IHJlZnVuZGVkOiB0cnVlLCBwYXltZW50X2ludGVudDogJ3BpXzEnIH0gfSB9KTsKICBhc3NlcnQubWF0Y2gocG9vbC5sbGFtYWRhc1swXS5zcWwsIC9lc3RhZG89J3JlZW1ib2xzYWRvJy8pOwogIGFzc2VydC5kZWVwRXF1YWwocG9vbC5sbGFtYWRhc1swXS5wYXJhbXMsIFsncGlfMSddKTsKfSk7Cgp0ZXN0KCdyZXNlcnZhc1BhZ2FkYXM6IGRldnVlbHZlIGxvcyBpZHMgcGFnYWRvczsgc2luIHRhYmxhIG8gY29uIGVycm9yID0+IHZhY8OtbyAobnVuY2Egcm9tcGUpJywgYXN5bmMgKCkgPT4gewogIGNvbnN0IG9rID0gY3JlYXJQb29sKFtbJ3RvX3JlZ2NsYXNzJywgeyByb3dzOiBbeyB0OiAncGFnb3Nfc3RyaXBlJyB9XSB9XSwgWydGUk9NIHBhZ29zX3N0cmlwZScsIHsgcm93czogW3sgcmVxdWVzdF9pZDogJ1JFU0VSVkE6NScgfSwgeyByZXF1ZXN0X2lkOiAnUkVTRVJWQToxMicgfV0gfV1dKTsKICBhc3NlcnQuZGVlcEVxdWFsKFsuLi4oYXdhaXQgcmVzZXJ2YXNQYWdhZGFzKG9rLCBbJzUnLCA3LCAxMiwgJ3gnXSkpXS5zb3J0KChhLCBiKSA9PiBhIC0gYiksIFs1LCAxMl0pOwogIGFzc2VydC5kZWVwRXF1YWwob2subGxhbWFkYXNbMV0ucGFyYW1zLCBbWydSRVNFUlZBOjUnLCAnUkVTRVJWQTo3JywgJ1JFU0VSVkE6MTInXV0pOwogIGFzc2VydC5lcXVhbCgoYXdhaXQgcmVzZXJ2YXNQYWdhZGFzKGNyZWFyUG9vbChbWyd0b19yZWdjbGFzcycsIHsgcm93czogW3sgdDogbnVsbCB9XSB9XV0pLCBbNV0pKS5zaXplLCAwKTsKICBjb25zdCByb3RvID0geyBxdWVyeTogYXN5bmMgKCkgPT4geyB0aHJvdyBuZXcgRXJyb3IoJ2Nhw61kYScpOyB9IH07CiAgY29uc3Qgb3JpZ0Vycm9yID0gY29uc29sZS5lcnJvcjsgY29uc29sZS5lcnJvciA9ICgpID0+IHt9OwogIHRyeSB7IGFzc2VydC5lcXVhbCgoYXdhaXQgcmVzZXJ2YXNQYWdhZGFzKHJvdG8sIFs1XSkpLnNpemUsIDApOyB9IGZpbmFsbHkgeyBjb25zb2xlLmVycm9yID0gb3JpZ0Vycm9yOyB9CiAgYXNzZXJ0LmVxdWFsKChhd2FpdCByZXNlcnZhc1BhZ2FkYXMoY3JlYXJQb29sKCksIFtdKSkuc2l6ZSwgMCk7Cn0pOwo=",
+  "tests/apartadosEnLinea.test.js": "J3VzZSBzdHJpY3QnOwovLyBQcnVlYmEgZWwgc2VydmljaW8gUkVBTCBkZSByZXNlcnZhcyAoeWEgY29uIGVsIHBhcmNoZSBkZSBTdHJpcGUpIGNvbiB1bmEgYmFzZSBkZSBkYXRvcyBzaW11bGFkYS4KY29uc3QgdGVzdCA9IHJlcXVpcmUoJ25vZGU6dGVzdCcpOwpjb25zdCBhc3NlcnQgPSByZXF1aXJlKCdub2RlOmFzc2VydC9zdHJpY3QnKTsKY29uc3Qgc2VydmljZSA9IHJlcXVpcmUoJy4uL3NlcnZpY2VzL3Jlc2VydmFzUGdTZXJ2aWNlJyk7CgpmdW5jdGlvbiBjcmVhckRiKHsgcmVzZXJ2YSwgcGFnbyA9IG51bGwsIHRhYmxhID0gdHJ1ZSB9KSB7CiAgY29uc3QgbGxhbWFkYXMgPSBbXTsKICByZXR1cm4gewogICAgbGxhbWFkYXMsCiAgICBhc3luYyBxdWVyeShzcWwsIHBhcmFtcykgewogICAgICBjb25zdCBxID0gc3FsLnJlcGxhY2UoL1xzKy9nLCAnICcpLnRyaW0oKTsKICAgICAgbGxhbWFkYXMucHVzaCh7IHNxbDogcSwgcGFyYW1zIH0pOwogICAgICBpZiAocS5zdGFydHNXaXRoKCdTRUxFQ1QgKiBGUk9NIHJlc2VydmFzX3BnIFdIRVJFIGlkPSQxJykpIHJldHVybiB7IHJvd0NvdW50OiAxLCByb3dzOiBbcmVzZXJ2YV0gfTsKICAgICAgaWYgKHEuaW5jbHVkZXMoJ3RvX3JlZ2NsYXNzJykpIHJldHVybiB7IHJvd3M6IFt7IHQ6IHRhYmxhID8gJ3BhZ29zX3N0cmlwZScgOiBudWxsIH1dIH07CiAgICAgIGlmIChxLmluY2x1ZGVzKCdGUk9NIHBhZ29zX3N0cmlwZScpKSByZXR1cm4gcGFnbyA/IHsgcm93Q291bnQ6IDEsIHJvd3M6IFtwYWdvXSB9IDogeyByb3dDb3VudDogMCwgcm93czogW10gfTsKICAgICAgaWYgKHEuaW5jbHVkZXMoJ0ZST00gcmVzZXJ2YV9kZXRhbGxlc19wZycpKSByZXR1cm4geyByb3dDb3VudDogMSwgcm93czogW3sgcHJvZHVjdG9faWQ6IDEsIGNhbnRpZGFkOiAnMicsIHByZWNpb191bml0YXJpbzogJzQ5LjQ0Jywgc3VidG90YWw6ICc5OC44OCcsIG5vbWJyZTogJ0FndWEnLCB1bmlkYWRfY29kaWdvOiAncHphJyB9XSB9OwogICAgICBpZiAocS5pbmNsdWRlcygnRlJPTSBwcm9kdWN0b3MgV0hFUkUgaWQ9QU5ZJykpIHJldHVybiB7IHJvd0NvdW50OiAxLCByb3dzOiBbeyBpZDogMSwgbm9tYnJlOiAnQWd1YScsIHVuaWRhZF9jb2RpZ286ICdwemEnLCBleGlzdGVuY2lhczogJzEwJywgcmVzZXJ2YWRvOiAnMicsIHByZWNpb192ZW50YTogJzQ5LjQ0JywgYWN0aXZvOiB0cnVlIH1dIH07CiAgICAgIGlmIChxLnN0YXJ0c1dpdGgoJ0lOU0VSVCBJTlRPIHZlbnRhc19wZycpKSByZXR1cm4geyByb3dDb3VudDogMSwgcm93czogW3sgaWQ6IDc3LCB0b3RhbDogJzk4Ljg4JyB9XSB9OwogICAgICBpZiAocS5zdGFydHNXaXRoKCdVUERBVEUgcHJvZHVjdG9zJykpIHJldHVybiB7IHJvd0NvdW50OiAxLCByb3dzOiBbeyBpZDogMSB9XSB9OwogICAgICBpZiAocS5zdGFydHNXaXRoKCdVUERBVEUgcmVzZXJ2YXNfcGcgU0VUIGVzdGF0dXM9JDInKSkgcmV0dXJuIHsgcm93Q291bnQ6IDEsIHJvd3M6IFt7IGlkOiA1LCBlc3RhdHVzOiBwYXJhbXNbMV0gfV0gfTsKICAgICAgaWYgKHEuc3RhcnRzV2l0aCgiVVBEQVRFIHJlc2VydmFzX3BnIFNFVCBlc3RhdHVzPSdSZWNoYXphZG8nIikpIHJldHVybiB7IHJvd0NvdW50OiAxLCByb3dzOiBbeyBpZDogNSwgZXN0YXR1czogJ1JlY2hhemFkbycgfV0gfTsKICAgICAgcmV0dXJuIHsgcm93Q291bnQ6IDEsIHJvd3M6IFt7fV0gfTsKICAgIH0sCiAgfTsKfQpjb25zdCBSRVNFUlZBID0geyBpZDogNSwgdGlwbzogJ0FwYXJ0YWRvJywgZXN0YXR1czogJ1ByZXBhcmFkbycsIHRvdGFsOiAnOTguODgnLCBjbGllbnRlX25vbWJyZTogJ0FuYScsIHJlZmVyZW5jaWFfb3JpZ2VuOiAnUkVGLTUnIH07CmNvbnN0IFBBR08gPSB7IHNlc3Npb25faWQ6ICdjc190ZXN0XzEnLCBtb250b19jZW50YXZvczogOTg4OCB9OwoKdGVzdCgnZW50cmVnYXI6IGFwYXJ0YWRvIFBBR0FETyBFTiBMw41ORUEgc2UgZW50cmVnYSBzaW4gcGVkaXIgZGluZXJvLCBjb21vIFRhcmpldGEsIHkgZW5sYXphIGVsIHBhZ28nLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgZGIgPSBjcmVhckRiKHsgcmVzZXJ2YTogUkVTRVJWQSwgcGFnbzogUEFHTyB9KTsKICBjb25zdCByID0gYXdhaXQgc2VydmljZS5lbnRyZWdhcihkYiwgNSwge30sICdzdGFmZjEnKTsgLy8gc2luIHRpcG9QYWdvIG5pIG1vbnRvUmVjaWJpZG8KICBjb25zdCB2ZW50YSA9IGRiLmxsYW1hZGFzLmZpbmQoKGMpID0+IGMuc3FsLnN0YXJ0c1dpdGgoJ0lOU0VSVCBJTlRPIHZlbnRhc19wZycpKTsKICBhc3NlcnQuZXF1YWwodmVudGEucGFyYW1zWzRdLCAnVGFyamV0YScpOwogIGFzc2VydC5lcXVhbCh2ZW50YS5wYXJhbXNbNV0sICdQYWdhZG8nKTsKICBjb25zdCBlbmxhY2UgPSBkYi5sbGFtYWRhcy5maW5kKChjKSA9PiBjLnNxbC5zdGFydHNXaXRoKCdVUERBVEUgcGFnb3Nfc3RyaXBlIFNFVCB2ZW50YV9yZXF1ZXN0X2lkJykpOwogIGFzc2VydC5kZWVwRXF1YWwoZW5sYWNlLnBhcmFtcywgWydjc190ZXN0XzEnLCAnUkVTRVJWQTo1J10pOwogIGFzc2VydC5lcXVhbChyLmNhbWJpbywgMCk7CiAgYXNzZXJ0LmVxdWFsKHIucmVzZXJ2YS5lc3RhdHVzLCAnUGFnYWRvJyk7Cn0pOwoKdGVzdCgnZW50cmVnYXI6IGlnbm9yYSBsbyBxdWUgbWFuZGUgZWwgcGVyc29uYWwgc2kgeWEgZXN0YWJhIHBhZ2FkbyAobm8gc2UgY29icmEgZGUgbnVldm8pJywgYXN5bmMgKCkgPT4gewogIGNvbnN0IGRiID0gY3JlYXJEYih7IHJlc2VydmE6IFJFU0VSVkEsIHBhZ286IFBBR08gfSk7CiAgYXdhaXQgc2VydmljZS5lbnRyZWdhcihkYiwgNSwgeyB0aXBvUGFnbzogJ0VmZWN0aXZvJywgbW9udG9SZWNpYmlkbzogMSB9LCAnc3RhZmYxJyk7CiAgYXNzZXJ0LmVxdWFsKGRiLmxsYW1hZGFzLmZpbmQoKGMpID0+IGMuc3FsLnN0YXJ0c1dpdGgoJ0lOU0VSVCBJTlRPIHZlbnRhc19wZycpKS5wYXJhbXNbNF0sICdUYXJqZXRhJyk7Cn0pOwoKdGVzdCgnZW50cmVnYXI6IFNJTiBwYWdvIGVuIGzDrW5lYSBzaWd1ZSBleGlnaWVuZG8gZWwgaW1wb3J0ZSAoY29tcG9ydGFtaWVudG8gZGUgc2llbXByZSknLCBhc3luYyAoKSA9PiB7CiAgYXdhaXQgYXNzZXJ0LnJlamVjdHMoc2VydmljZS5lbnRyZWdhcihjcmVhckRiKHsgcmVzZXJ2YTogUkVTRVJWQSB9KSwgNSwge30sICdzJyksIHsgc3RhdHVzOiA0MDAgfSk7CiAgYXdhaXQgYXNzZXJ0LnJlamVjdHMoc2VydmljZS5lbnRyZWdhcihjcmVhckRiKHsgcmVzZXJ2YTogUkVTRVJWQSB9KSwgNSwgeyB0aXBvUGFnbzogJ0VmZWN0aXZvJywgbW9udG9SZWNpYmlkbzogNTAgfSwgJ3MnKSwgL2luc3VmaWNpZW50ZS8pOwogIGNvbnN0IGRiID0gY3JlYXJEYih7IHJlc2VydmE6IFJFU0VSVkEgfSk7CiAgY29uc3QgciA9IGF3YWl0IHNlcnZpY2UuZW50cmVnYXIoZGIsIDUsIHsgdGlwb1BhZ286ICdFZmVjdGl2bycsIG1vbnRvUmVjaWJpZG86IDEwMCB9LCAncycpOwogIGFzc2VydC5lcXVhbChyLmNhbWJpbywgMS4xMik7CiAgYXNzZXJ0LmVxdWFsKGRiLmxsYW1hZGFzLmZpbmQoKGMpID0+IGMuc3FsLnN0YXJ0c1dpdGgoJ0lOU0VSVCBJTlRPIHZlbnRhc19wZycpKS5wYXJhbXNbNF0sICdFZmVjdGl2bycpOwp9KTsKCnRlc3QoJ2VudHJlZ2FyOiBzaSBsYSB0YWJsYSBwYWdvc19zdHJpcGUgbm8gZXhpc3RlIHRvZG8gZnVuY2lvbmEgY29tbyBhbnRlcycsIGFzeW5jICgpID0+IHsKICBjb25zdCBkYiA9IGNyZWFyRGIoeyByZXNlcnZhOiBSRVNFUlZBLCB0YWJsYTogZmFsc2UgfSk7CiAgY29uc3QgciA9IGF3YWl0IHNlcnZpY2UuZW50cmVnYXIoZGIsIDUsIHsgdGlwb1BhZ286ICdFZmVjdGl2bycsIG1vbnRvUmVjaWJpZG86IDk4Ljg4IH0sICdzJyk7CiAgYXNzZXJ0LmVxdWFsKHIucmVzZXJ2YS5lc3RhdHVzLCAnUGFnYWRvJyk7CiAgYXNzZXJ0Lm9rKCFkYi5sbGFtYWRhcy5zb21lKChjKSA9PiBjLnNxbC5pbmNsdWRlcygnRlJPTSBwYWdvc19zdHJpcGUnKSkpOwp9KTsKCnRlc3QoJ2VudHJlZ2FyOiBtb250byBwYWdhZG8gZGlzdGludG8gYWwgdG90YWwgPT4gNDA5IChubyBlbnRyZWdhKScsIGFzeW5jICgpID0+IHsKICBjb25zdCBkYiA9IGNyZWFyRGIoeyByZXNlcnZhOiBSRVNFUlZBLCBwYWdvOiB7IHNlc3Npb25faWQ6ICdjc190ZXN0XzEnLCBtb250b19jZW50YXZvczogMTAwIH0gfSk7CiAgYXdhaXQgYXNzZXJ0LnJlamVjdHMoc2VydmljZS5lbnRyZWdhcihkYiwgNSwge30sICdzJyksIHsgc3RhdHVzOiA0MDkgfSk7CiAgYXNzZXJ0Lm9rKCFkYi5sbGFtYWRhcy5zb21lKChjKSA9PiBjLnNxbC5zdGFydHNXaXRoKCdJTlNFUlQgSU5UTyB2ZW50YXNfcGcnKSkpOwp9KTsKCnRlc3QoJ2NhbmNlbGFyOiB1biBhcGFydGFkbyBwYWdhZG8gZW4gbMOtbmVhIE5PIHNlIHB1ZWRlIGNhbmNlbGFyIChoYXkgcXVlIHJlZW1ib2xzYXIgcHJpbWVybyknLCBhc3luYyAoKSA9PiB7CiAgYXdhaXQgYXNzZXJ0LnJlamVjdHMoc2VydmljZS5jYW5jZWxhcihjcmVhckRiKHsgcmVzZXJ2YTogUkVTRVJWQSwgcGFnbzogUEFHTyB9KSwgNSwgJ3MnKSwgL3BhZ2FkbyBlbiBsaW5lYS8pOwp9KTsKCnRlc3QoJ2NhbmNlbGFyOiBzaW4gcGFnbyBlbiBsw61uZWEgc2UgY2FuY2VsYSBub3JtYWwnLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgciA9IGF3YWl0IHNlcnZpY2UuY2FuY2VsYXIoY3JlYXJEYih7IHJlc2VydmE6IHsgLi4uUkVTRVJWQSwgZXN0YXR1czogJ1BlbmRpZW50ZScgfSB9KSwgNSwgJ3MnKTsKICBhc3NlcnQuZXF1YWwoci5lc3RhdHVzLCAnUmVjaGF6YWRvJyk7Cn0pOwo="
+};
+
+const server = path.join(BACKEND, 'server.js');
+const ventas = path.join(BACKEND, 'routes', 'pgCorteVentas.routes.js');
+const reservas = path.join(BACKEND, 'services', 'reservasPgService.js');
+const solicitudes = path.join(BACKEND, 'routes', 'pgCorteSolicitudes.routes.js');
+const EDITADOS = [server, ventas, reservas, solicitudes];
+
+function salir(msg) { console.error('\nX ' + msg + '\n'); process.exit(1); }
+for (const f of EDITADOS) {
+  if (!fs.existsSync(f)) {
+    salir(`No encuentro ${path.relative(BACKEND, f)} en:\n  ${BACKEND}\nEjecuta el instalador dentro de la carpeta backend, o pasa su ruta como argumento.`);
+  }
+}
+
+// --- 1) Respaldos (se guardan una sola vez: el primero es el original) ---
+for (const f of EDITADOS) {
+  const b = f + '.bak_stripe';
+  if (!fs.existsSync(b)) fs.copyFileSync(f, b);
+}
+function restaurar() {
+  for (const f of EDITADOS) fs.copyFileSync(f + '.bak_stripe', f);
+}
+
+try {
+  // --- 2) Archivos nuevos ---
+  for (const [rel, b64] of Object.entries(NUEVOS)) {
+    const destino = path.join(BACKEND, ...rel.split('/'));
+    fs.mkdirSync(path.dirname(destino), { recursive: true });
+    fs.writeFileSync(destino, Buffer.from(b64, 'base64'));
+    console.log('+ archivo: ' + rel);
+  }
+
+  // --- 3a) server.js ---
+  let s = fs.readFileSync(server, 'utf8');
+  const EOL_S = s.includes('\r\n') ? '\r\n' : '\n';
+  s = s.replace(/\r\n/g, '\n');
+
+  if (!/const\s+pagosRoutes\s*=\s*require\(/.test(s)) {
+    const re = /^(const\s+fastapiRoutes\s*=\s*require\([^\n]*\);)[ \t]*\n/m;
+    if (!re.test(s)) throw new Error('server.js: no encontre la linea "const fastapiRoutes = require(...)".');
+    s = s.replace(re, (m, a) => `${a}\n\n// Pagos con Stripe (modo prueba)\nconst pagosRoutes = require("./routes/pagos.routes");\n`);
+    console.log('~ server.js: require de pagos');
+  }
+
+  const cnt = (re) => (s.match(re) || []).length;
+  const reC = /app\.use\(\s*cors\(\)\s*\)/g;
+  const reW = /app\.post\(\s*["']\/api\/pagos\/webhook["']/g;
+  const reJ = /app\.use\(\s*express\.json\(/g;
+  const pC = s.search(reC), pW = s.search(reW), pJ = s.search(reJ);
+  const ordenOk = cnt(reC) === 1 && cnt(reW) === 1 && cnt(reJ) === 1 && pC >= 0 && pC < pW && pW < pJ;
+  if (!ordenOk) {
+    const mJson = s.match(/^[ \t]*(app\.use\(\s*express\.json\([^\n]*\)\s*\);)[ \t]*\n/m);
+    const lineaJson = mJson ? mJson[1] : 'app.use(express.json({ limit: "850kb" }));';
+    s = s.replace(/^[ \t]*app\.use\(\s*express\.json\([^\n]*\)\s*\);[ \t]*\n/mg, '');
+    s = s.replace(/^[ \t]*app\.use\(\s*cors\(\)\s*\);[ \t]*\n/mg, '');
+    s = s.replace(/^[ \t]*app\.post\(\s*["']\/api\/pagos\/webhook["'][^\n]*\n/mg, '');
+    s = s.replace(/^[ \t]*\/\/ Configuracion general[ \t]*\n/mg, '');
+    s = s.replace(/^[ \t]*\/\/ Stripe necesita el cuerpo CRUDO[^\n]*\n/mg, '');
+    const reApp = /^(const\s+app\s*=\s*express\(\);)[ \t]*\n/m;
+    if (!reApp.test(s)) throw new Error('server.js: no encontre "const app = express();".');
+    s = s.replace(reApp, (m, a) =>
+      `${a}\n\n// Configuracion general\napp.use(cors());\n\n` +
+      `// Stripe necesita el cuerpo CRUDO para verificar la firma: va ANTES de express.json\n` +
+      `app.post("/api/pagos/webhook", express.raw({ type: "application/json" }), pagosRoutes.webhook);\n\n` +
+      `${lineaJson}\n`);
+    console.log('~ server.js: cors -> webhook -> express.json (en ese orden)');
+  }
+
+  if (!/app\.use\(\s*['"]\/api\/pagos['"]/.test(s)) {
+    const re = /^([ \t]*app\.use\(\s*['"]\/api\/agente['"][^\n]*\n)/m;
+    if (!re.test(s)) throw new Error('server.js: no encontre la linea de "/api/agente" para colocar la ruta de pagos.');
+    s = s.replace(re, (m) => m + "app.use('/api/pagos', pagosRoutes.router);\n");
+    console.log('~ server.js: ruta /api/pagos');
+  }
+
+  if (/app\.listen\(\s*PORT\s*,\s*\(\s*\)\s*=>\s*\{/.test(s)) {
+    s = s.replace(/app\.listen\(\s*PORT\s*,\s*\(\s*\)\s*=>\s*\{/,
+      'app.listen(PORT, (err) => {\n  if (err) {\n    console.error(`No se pudo iniciar en el puerto ${PORT}: ${err.message}`);\n    process.exit(1);\n  }\n');
+    console.log('~ server.js: aviso claro si el puerto esta ocupado');
+  }
+  fs.writeFileSync(server, s.replace(/\n/g, EOL_S));
+
+  // --- 3b) pgCorteVentas.routes.js ---
+  let v = fs.readFileSync(ventas, 'utf8');
+  const EOL_V = v.includes('\r\n') ? '\r\n' : '\n';
+  v = v.replace(/\r\n/g, '\n');
+  if (!v.includes('stripe_session_id')) {
+    const reT = /^([ \t]*total=Math\.round\(total\*100\)\/100;[ \t]*\n)/m;
+    const reD = /^([ \t]*const detalle=\[\];[ \t]*\n)/m;
+    const nT = (v.match(/^[ \t]*total=Math\.round\(total\*100\)\/100;[ \t]*$/gm) || []).length;
+    const nD = (v.match(/^[ \t]*const detalle=\[\];[ \t]*$/gm) || []).length;
+    if (nT !== 1 || nD !== 1) throw new Error(`pgCorteVentas.routes.js: el archivo es distinto al esperado (coincidencias: total=${nT}, detalle=${nD}). No lo modifique.`);
+    const bloque =
+` // --- Stripe: si la venta trae stripe_session_id, el pago debe estar confirmado ---
+ const stripeSid=String(req.body?.stripe_session_id||'').trim();
+ if(stripeSid){
+  if(pago!=='Tarjeta')A.fail(400,'El pago de Stripe solo aplica a Tarjeta.');
+  const sp=await db.query('SELECT * FROM pagos_stripe WHERE session_id=$1 FOR UPDATE',[stripeSid]);
+  if(!sp.rowCount)A.fail(404,'Pago de Stripe no encontrado.');
+  const f=sp.rows[0];
+  if(f.usuario_firebase!==req.user.uid)A.fail(403,'El pago pertenece a otro usuario.');
+  if(f.estado!=='pagado')A.fail(402,'El pago de Stripe aun no esta confirmado.');
+  if(f.request_id!==requestId)A.fail(409,'El pago pertenece a otra venta.');
+  if(f.monto_centavos!==Math.round(total*100))A.fail(409,'El monto pagado no coincide con el total de la venta.');
+  if(f.venta_request_id&&f.venta_request_id!==requestId)A.fail(409,'Este pago ya se uso en otra venta.');
+ }
+`;
+    v = v.replace(reT, (m) => m + bloque);
+    v = v.replace(reD, (m) => " if(stripeSid)await db.query('UPDATE pagos_stripe SET venta_request_id=$2,actualizado_en=NOW() WHERE session_id=$1',[stripeSid,requestId]);\n" + m);
+    fs.writeFileSync(ventas, v.replace(/\n/g, EOL_V));
+    console.log('~ pgCorteVentas.routes.js: verificacion del pago de Stripe');
+  }
+
+  // --- 3c) services/reservasPgService.js: pago en linea de apartados ---
+  function editar(archivo, fn) {
+    let x = fs.readFileSync(archivo, 'utf8');
+    const E = x.includes('\r\n') ? '\r\n' : '\n';
+    x = x.replace(/\r\n/g, '\n');
+    const antes = x;
+    x = fn(x);
+    if (x !== antes) fs.writeFileSync(archivo, x.replace(/\n/g, E));
+    return x !== antes;
+  }
+  function reemplazarUnico(x, viejo, nuevo, nombre) {
+    const n = x.split(viejo).length - 1;
+    if (n !== 1) throw new Error(`${nombre}: el archivo es distinto al esperado (coincidencias: ${n}). No lo modifique.`);
+    return x.replace(viejo, () => nuevo);
+  }
+  const huboRes = editar(reservas, (x) => {
+    if (x.includes('async function pagoEnLinea(')) return x; // ya aplicado
+    x = reemplazarUnico(x, 'async function crear(db, body, uid) {',
+`// Pago en linea (Stripe) confirmado para este apartado y aun no usado en una venta.
+async function pagoEnLinea(db, s) {
+  const t = await db.query("SELECT to_regclass('public.pagos_stripe') AS t");
+  if (!t.rows[0].t) return null;
+  const r = await db.query(\`SELECT session_id, monto_centavos FROM pagos_stripe
+    WHERE request_id=$1 AND estado='pagado' AND venta_request_id IS NULL
+    ORDER BY creado_en DESC LIMIT 1 FOR UPDATE\`, [\`RESERVA:\${s.id}\`]);
+  if (!r.rowCount) return null;
+  if (r.rows[0].monto_centavos !== Math.round(Number(s.total) * 100)) {
+    throw httpError(409, 'El monto pagado en linea no coincide con el total del apartado. Revisa el pago en Stripe.');
+  }
+  return r.rows[0];
+}
+
+async function crear(db, body, uid) {`, 'reservasPgService (crear)');
+    x = reemplazarUnico(x,
+`  const metodo = metodoValido(String(body.tipoPago ?? 'Efectivo'));
+  const recibido = Number(body.montoRecibido);
+  const fiado = s.tipo === 'Fiado';
+  if (!fiado && (!Number.isFinite(recibido) || recibido < Number(s.total) - 0.001)) throw httpError(400, 'Importe recibido insuficiente.');`,
+`  const pagoLinea = await pagoEnLinea(db, s); // apartado ya pagado con Stripe (o null)
+  const metodo = pagoLinea ? 'Tarjeta' : metodoValido(String(body.tipoPago ?? 'Efectivo'));
+  const recibido = pagoLinea ? Number(s.total) : Number(body.montoRecibido);
+  const fiado = s.tipo === 'Fiado';
+  if (!fiado && !pagoLinea && (!Number.isFinite(recibido) || recibido < Number(s.total) - 0.001)) throw httpError(400, 'Importe recibido insuficiente.');`,
+      'reservasPgService (entregar)');
+    x = reemplazarUnico(x, '  const requestId = `RESERVA:${s.id}`;\n',
+'  const requestId = `RESERVA:${s.id}`;\n  if (pagoLinea) await db.query(\'UPDATE pagos_stripe SET venta_request_id=$2, actualizado_en=NOW() WHERE session_id=$1\', [pagoLinea.session_id, requestId]);\n',
+      'reservasPgService (requestId)');
+    x = reemplazarUnico(x,
+"  if (!['Pendiente','Preparado'].includes(s.estatus)) throw httpError(409, 'No se puede cancelar una entrega o solicitud ya pagada.');\n",
+"  if (!['Pendiente','Preparado'].includes(s.estatus)) throw httpError(409, 'No se puede cancelar una entrega o solicitud ya pagada.');\n  if (await pagoEnLinea(db, s)) throw httpError(409, 'Este apartado ya fue pagado en linea. Reembolsa el pago desde el panel de Stripe antes de cancelarlo.');\n",
+      'reservasPgService (cancelar)');
+    return x;
+  });
+  if (huboRes) console.log('~ services/reservasPgService.js: entrega con pago en linea y bloqueo de cancelacion');
+
+  // --- 3d) routes/pgCorteSolicitudes.routes.js: marcar "pagado_en_linea" en los listados ---
+  const huboSol = editar(solicitudes, (x) => {
+    if (x.includes('marcarPagos(')) return x;
+    x = reemplazarUnico(x, "const service=require('../services/reservasPgService');\n",
+"const service=require('../services/reservasPgService');\nconst pagosEnLinea=require('../services/pagosEnLinea');\nasync function marcarPagos(lista){const ids=lista.map(x=>x._pg_id).filter(Boolean);const pagadas=await pagosEnLinea.reservasPagadas(A.pool,ids);return lista.map(x=>x._pg_id?{...x,pagado_en_linea:pagadas.has(Number(x._pg_id))}:x);}\n",
+      'pgCorteSolicitudes (require)');
+    x = reemplazarUnico(x, 'res.json([...old.filter(x=>!refs.has(String(x._id))),...nuevo].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));',
+      'res.json(await marcarPagos([...old.filter(x=>!refs.has(String(x._id))),...nuevo].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))));',
+      'pgCorteSolicitudes (/mias)');
+    x = reemplazarUnico(x, 'res.json(combined.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));',
+      'res.json(await marcarPagos(combined.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))));',
+      'pgCorteSolicitudes (listado del personal)');
+    return x;
+  });
+  if (huboSol) console.log('~ routes/pgCorteSolicitudes.routes.js: campo pagado_en_linea');
+
+  // --- 4) Validacion de sintaxis ---
+  for (const f of [...EDITADOS, ...Object.keys(NUEVOS).map((r) => path.join(BACKEND, ...r.split('/')))]) {
+    const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`Error de sintaxis en ${path.relative(BACKEND, f)}:\n${r.stderr}`);
+  }
+} catch (e) {
+  restaurar();
+  salir('No se pudo instalar y se RESTAURARON tus archivos originales.\nMotivo: ' + e.message);
+}
+
+// --- Revision final (informativa) ---
+console.log('\nOK  Instalacion terminada. Sintaxis validada.');
+let faltantes = [];
+const tieneStripe = () => { try { require.resolve('stripe', { paths: [BACKEND] }); return true; } catch { return false; } };
+if (!tieneStripe()) {
+  console.log('\nInstalando la libreria stripe (npm install stripe)...');
+  spawnSync('npm', ['install', 'stripe', '--no-audit', '--no-fund'], { cwd: BACKEND, shell: true, stdio: 'inherit' });
+  if (!tieneStripe()) faltantes.push('No pude instalar stripe automaticamente: ejecuta  npm install stripe');
+  else console.log('+ libreria stripe instalada');
+}
+const envPath = path.join(BACKEND, '.env');
+const env = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
+for (const k of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'PUBLIC_BASE_URL']) {
+  if (!new RegExp('^\\s*' + k + '\\s*=\\s*\\S+', 'm').test(env)) faltantes.push('Falta en .env: ' + k + (k === 'STRIPE_WEBHOOK_SECRET' ? '  (opcional por ahora)' : ''));
+}
+if (faltantes.length) console.log('\nPendiente:\n - ' + faltantes.join('\n - '));
+console.log('\nRespaldos (*.bak_stripe) de: server.js, routes/pgCorteVentas.routes.js, services/reservasPgService.js y routes/pgCorteSolicitudes.routes.js');
+console.log('Para deshacer todo: copia cada .bak_stripe sobre su original y borra los archivos nuevos de Stripe.');
+</file>
+
+<file path="backend/server.js.bak_stripe">
+require("dotenv").config();
+
+const express = require("express");
+const cors = require("cors");
+const connectDB = require("./config/db");
+
+// ==========================================
+// RUTAS EXISTENTES
+// ==========================================
+
+const productosRoutes = require("./routes/productos.routes");
+const proveedoresRoutes = require("./routes/proveedores.routes");
+const usuariosRoutes = require("./routes/usuarios.routes");
+const ventasRoutes = require("./routes/sales.routes");
+const clienteRoutes = require("./routes/cliente.routes");
+const solicitudesRoutes = require("./routes/solicitudes.routes");
+const tiendaRoutes = require("./routes/tienda.routes");
+const postgresRoutes = require("./routes/postgres.routes");
+
+// ==========================================
+// MICROSERVICIO PYTHON / FASTAPI
+// ==========================================
+
+const fastapiRoutes = require("./routes/fastapi.routes");
+const pagosRoutes = require("./routes/pagos.routes");
+
+// Nueva busqueda inteligente SOA
+const busquedaSemanticaRoutes = require(
+  "./routes/busquedaSemanticaSOA.routes"
+);
+
+// ==========================================
+// RUTAS DEL CORTE POSTGRESQL
+// ==========================================
+
+const pgProductos = require(
+  "./routes/pgCorteProductos.routes"
+);
+
+const pgVentas = require(
+  "./routes/pgCorteVentas.routes"
+);
+
+const pgSolicitudes = require(
+  "./routes/pgCorteSolicitudes.routes"
+);
+
+const pgPublico = require(
+  "./routes/pgCortePublico.routes"
+);
+
+const pgBusqueda = require(
+  "./routes/pgCorteBusqueda.routes"
+);
+
+const pgReportes = require(
+  "./routes/pgCorteReportes.routes"
+);
+
+// ==========================================
+// CREAR SERVIDOR EXPRESS
+// ==========================================
+
+const app = express();
+
+// Configuracion general
+app.use(cors());
+// Stripe necesita el cuerpo CRUDO para verificar la firma: va ANTES de express.json
+app.post("/api/pagos/webhook", express.raw({ type: "application/json" }), pagosRoutes.webhook);
+app.use(express.json({ limit: "850kb" }));
+
+// ==========================================
+// CONTROL DEL CORTE POSTGRESQL
+// ==========================================
+
+const cortePG =
+  process.env.PG_CORTE_HABILITADO === "true";
+
+if (
+  cortePG &&
+  (
+    process.env.PG_OPERACIONES_HABILITADAS === "true" ||
+    process.env.PG_RESERVAS_HABILITADAS === "true"
+  )
+) {
+  throw new Error(
+    "En modo corte usa solamente " +
+    "PG_CORTE_HABILITADO=true. " +
+    "Desactiva las operaciones paralelas."
+  );
+}
+
+// ==========================================
+// CONEXION MONGODB ATLAS
+// ==========================================
+
+connectDB();
+
+// ==========================================
+// ESTADO GENERAL DEL BACKEND
+// ==========================================
+
+app.get("/", (req, res) => {
+  res.status(200).json({
+    status: "Online",
+    message: "Backend de servicios está corriendo con éxito",
+    timestamp: new Date(),
+    servicios: {
+      nodejs: "activo",
+      fastapi: process.env.FASTAPI_URL
+        ? "configurado"
+        : "sin configurar",
+      postgres: cortePG
+        ? "modo corte activado"
+        : "modo corte desactivado",
+    },
+  });
+});
+
+// ==========================================
+// POSTGRESQL / SUPABASE
+// ==========================================
+
+app.use("/api/postgres", postgresRoutes);
+
+app.use(
+  "/api/postgres/compat",
+  require("./routes/postgres.compat.routes")
+);
+
+// Operaciones PostgreSQL paralelas
+app.use(
+  "/api/postgres/operaciones",
+  require("./routes/postgres.operaciones.routes")
+);
+
+// Fiados y apartados PostgreSQL
+app.use(
+  "/api/postgres/reservas",
+  require("./routes/postgres.reservas.routes")
+);
+
+// ==========================================
+// COMUNICACION NODE.JS -> FASTAPI
+// ==========================================
+
+app.use("/api/fastapi", fastapiRoutes);
+app.use('/api/agente', require('./routes/agente.routes'));
+app.use('/api/pagos', pagosRoutes.router);
+app.use('/api/openfoodfacts', require('./routes/openfoodfacts.routes'));
+
+
+// ==========================================
+// NUEVA BUSQUEDA INTELIGENTE SOA
+// ==========================================
+
+// Flutter: busqueda inteligente administrativa
+// POST /api/solicitudes/busqueda-personal
+
+app.use(
+  "/api/solicitudes",
+  busquedaSemanticaRoutes
+);
+
+// Flutter: chatbot de clientes
+// POST /cliente/chat
+
+app.use(
+  "/cliente",
+  busquedaSemanticaRoutes
+);
+
+// ==========================================
+// RUTAS DE CORTE POSTGRESQL
+// ==========================================
+
+if (cortePG) {
+
+  // Catalogo publico
+  app.use("/tienda", pgPublico);
+
+  // Catalogo autenticado para clientes
+  app.use("/cliente", (req, res, next) => {
+
+    if (
+      req.method === "GET" &&
+      (
+        req.path === "/catalogo" ||
+        req.path === "/categorias"
+      )
+    ) {
+
+      const middlewares = require(
+        "./middleware/permitirRoles"
+      )(
+        "Cliente",
+        "Administrador",
+        "Superadministrador",
+        "Vendedor",
+        "Empleado",
+        "Consultor"
+      );
+
+      return middlewares[0](req, res, () => {
+        middlewares[1](req, res, () => {
+          pgPublico(req, res, next);
+        });
+      });
+    }
+
+    next();
+  });
+
+  // Busqueda y solicitudes PostgreSQL
+  app.use("/api/solicitudes", pgBusqueda);
+
+  // Productos PostgreSQL
+  app.use("/api/products", pgProductos);
+  app.use("/productos", pgProductos);
+
+  // Ventas PostgreSQL
+  app.use("/api/ventas", pgVentas);
+
+  // Reportes PostgreSQL
+  app.use("/api/reportes", pgReportes);
+
+  // Fiados y apartados PostgreSQL
+  app.use("/api/solicitudes", pgSolicitudes);
+}
+
+// ==========================================
+// RUTAS DEL CLIENTE
+// ==========================================
+
+// Registro, perfil e historial existente
+app.use("/cliente", clienteRoutes);
+
+// ==========================================
+// SOLICITUDES
+// ==========================================
+
+if (!cortePG) {
+
+  app.use(
+    "/api/solicitudes",
+    solicitudesRoutes
+  );
+
+} else {
+
+  app.use("/api/solicitudes", (req, res, next) => {
+
+    if (req.path === "/chat-historial") {
+      return solicitudesRoutes(req, res, next);
+    }
+
+    return res.status(405).json({
+      error:
+        "Operacion heredada deshabilitada " +
+        "durante el corte PostgreSQL.",
+    });
+  });
+}
+
+// ==========================================
+// TIENDA Y PRODUCTOS MONGODB
+// ==========================================
+
+if (!cortePG) {
+
+  app.use("/tienda", tiendaRoutes);
+
+  app.use(
+    "/api/products",
+    productosRoutes
+  );
+
+  app.use(
+    "/productos",
+    productosRoutes
+  );
+}
+
+// ==========================================
+// PROVEEDORES Y USUARIOS
+// ==========================================
+
+app.use(
+  "/proveedores",
+  proveedoresRoutes
+);
+
+app.use(
+  "/usuarios",
+  usuariosRoutes
+);
+
+// ==========================================
+// VENTAS Y REPORTES MONGODB
+// ==========================================
+
+if (!cortePG) {
+
+  app.use(
+    "/api/ventas",
+    ventasRoutes
+  );
+
+  app.use(
+    "/api/reportes",
+    require("./routes/reportes.routes")
+  );
+}
+
+// ==========================================
+// INICIAR SERVIDOR
+// ==========================================
+
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+
+  console.log(
+    "================================================="
+  );
+
+  console.log(
+    `Servidor API REST activo en el puerto: ${PORT}`
+  );
+
+  console.log(
+    `Modo PostgreSQL: ${
+      cortePG ? "ACTIVADO" : "DESACTIVADO"
+    }`
+  );
+
+  console.log(
+    "Busqueda inteligente SOA: REGISTRADA"
+  );
+
+  console.log(
+    `FastAPI URL: ${
+      process.env.FASTAPI_URL ||
+      "http://127.0.0.1:8000"
+    }`
+  );
+
+  console.log(
+    "================================================="
+  );
+});
+</file>
+
+<file path="backend/certs/prod-ca-2021.crt">
+-----BEGIN CERTIFICATE-----
+MIIDxDCCAqygAwIBAgIUbLxMod62P2ktCiAkxnKJwtE9VPYwDQYJKoZIhvcNAQEL
+BQAwazELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5l
+dyBDYXN0bGUxFTATBgNVBAoMDFN1cGFiYXNlIEluYzEeMBwGA1UEAwwVU3VwYWJh
+c2UgUm9vdCAyMDIxIENBMB4XDTIxMDQyODEwNTY1M1oXDTMxMDQyNjEwNTY1M1ow
+azELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5ldyBD
+YXN0bGUxFTATBgNVBAoMDFN1cGFiYXNlIEluYzEeMBwGA1UEAwwVU3VwYWJhc2Ug
+Um9vdCAyMDIxIENBMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqQXW
+QyHOB+qR2GJobCq/CBmQ40G0oDmCC3mzVnn8sv4XNeWtE5XcEL0uVih7Jo4Dkx1Q
+DmGHBH1zDfgs2qXiLb6xpw/CKQPypZW1JssOTMIfQppNQ87K75Ya0p25Y3ePS2t2
+GtvHxNjUV6kjOZjEn2yWEcBdpOVCUYBVFBNMB4YBHkNRDa/+S4uywAoaTWnCJLUi
+cvTlHmMw6xSQQn1UfRQHk50DMCEJ7Cy1RxrZJrkXXRP3LqQL2ijJ6F4yMfh+Gyb4
+O4XajoVj/+R4GwywKYrrS8PrSNtwxr5StlQO8zIQUSMiq26wM8mgELFlS/32Uclt
+NaQ1xBRizkzpZct9DwIDAQABo2AwXjALBgNVHQ8EBAMCAQYwHQYDVR0OBBYEFKjX
+uXY32CztkhImng4yJNUtaUYsMB8GA1UdIwQYMBaAFKjXuXY32CztkhImng4yJNUt
+aUYsMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAB8spzNn+4VU
+tVxbdMaX+39Z50sc7uATmus16jmmHjhIHz+l/9GlJ5KqAMOx26mPZgfzG7oneL2b
+VW+WgYUkTT3XEPFWnTp2RJwQao8/tYPXWEJDc0WVQHrpmnWOFKU/d3MqBgBm5y+6
+jB81TU/RG2rVerPDWP+1MMcNNy0491CTL5XQZ7JfDJJ9CCmXSdtTl4uUQnSuv/Qx
+Cea13BX2ZgJc7Au30vihLhub52De4P/4gonKsNHYdbWjg7OWKwNv/zitGDVDB9Y2
+CMTyZKG3XEu5Ghl1LEnI3QmEKsqaCLv12BnVjbkSeZsMnevJPs1Ye6TjjJwdik5P
+o/bKiIz+Fq8=
+-----END CERTIFICATE-----
+</file>
 
 <file path="backend/config/postgres.js">
 // Conexion PostgreSQL: local o cloud. Conserva PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD.
@@ -1419,6 +2498,71 @@ router.get('/:codigo', ...soloAdmin, async (req, res) => {
 module.exports = router;
 </file>
 
+<file path="backend/routes/pagos.routes.js">
+'use strict';
+const express = require('express');
+const A = require('../services/pgAdaptador');
+const permitirRoles = require('../middleware/permitirRoles');
+const { obtenerStripe } = require('../services/stripeCliente');
+const { crearServicio } = require('../services/pagosStripe');
+
+// Seguridad: jamás arrancar el servidor con una clave de producción.
+if ((process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live')) {
+  throw new Error('STRIPE_SECRET_KEY es de producción (sk_live). Este proyecto solo admite sk_test_.');
+}
+
+const servicio = crearServicio({ pool: A.pool, A, obtenerStripe });
+servicio.asegurarTabla().catch((e) => console.error('[Stripe] No se pudo crear pagos_stripe:', e.message));
+
+const router = express.Router();
+const personal = permitirRoles('Administrador', 'Superadministrador', 'Vendedor', 'Empleado');
+const personalYCliente = permitirRoles('Administrador', 'Superadministrador', 'Vendedor', 'Empleado', 'Cliente');
+const soloCliente = permitirRoles('Cliente');
+
+// Errores: los de Stripe no se muestran completos al cliente (se registran en el servidor).
+function responderError(res, e) {
+  if (e && e.status) return res.status(e.status).json({ error: e.message });
+  console.error('[Stripe]', e && e.message);
+  if (e && e.type && String(e.type).startsWith('Stripe')) {
+    return res.status(502).json({ error: 'No se pudo comunicar con Stripe. Intenta de nuevo.' });
+  }
+  return res.status(500).json({ error: 'No fue posible procesar el pago.' });
+}
+
+// POST /api/pagos/crear-sesion  { request_id, items:[{product_id, quantity}] }
+router.post('/crear-sesion', ...personal, async (req, res) => {
+  try {
+    const r = await servicio.crearSesion({ uid: req.user.uid, requestId: req.body && req.body.request_id, items: req.body && req.body.items });
+    res.status(201).json(r);
+  } catch (e) { responderError(res, e); }
+});
+
+// POST /api/pagos/apartado/:id/crear-sesion   (el cliente paga su apartado ya preparado)
+router.post('/apartado/:id/crear-sesion', ...soloCliente, async (req, res) => {
+  try {
+    res.status(201).json(await servicio.crearSesionApartado({ uid: req.user.uid, reservaId: req.params.id }));
+  } catch (e) { responderError(res, e); }
+});
+
+// GET /api/pagos/estado/:sessionId  (cada usuario solo ve sus propios pagos)
+router.get('/estado/:sessionId', ...personalYCliente, async (req, res) => {
+  try {
+    const sessionId = String(req.params.sessionId || '');
+    if (!/^cs_test_[A-Za-z0-9_]+$/.test(sessionId)) return res.status(400).json({ error: 'Identificador de sesión inválido.' });
+    res.json(await servicio.consultarEstado({ uid: req.user.uid, sessionId }));
+  } catch (e) { responderError(res, e); }
+});
+
+// Páginas simples a las que Stripe regresa al cliente (públicas, sin datos).
+const pagina = (titulo, texto) => `<!doctype html><html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title>
+<body style="font-family:sans-serif;text-align:center;padding:48px"><h2>${titulo}</h2><p>${texto}</p></body></html>`;
+router.get('/gracias', (req, res) => res.type('html').send(pagina('Pago recibido', 'Ya puedes cerrar esta pestaña y volver al punto de venta.')));
+router.get('/cancelado', (req, res) => res.type('html').send(pagina('Pago cancelado', 'No se realizó ningún cobro. Cierra esta pestaña y vuelve al punto de venta.')));
+
+module.exports = { router, webhook: servicio.webhook };
+</file>
+
 <file path="backend/routes/pgCorteBusqueda.routes.js">
 'use strict';
 const express=require('express');const router=express.Router();const A=require('../services/pgAdaptador');const auth=require('../middleware/permitirRoles');
@@ -1556,6 +2700,8 @@ const express=require('express');const router=express.Router();const A=require('
 const permitirRoles=require('../middleware/permitirRoles');
 const Solicitud=require('../models/Solicitud');const Sale=require('../models/Sale');const User=require('../models/User');
 const service=require('../services/reservasPgService');
+const pagosEnLinea=require('../services/pagosEnLinea');
+async function marcarPagos(lista){const ids=lista.map(x=>x._pg_id).filter(Boolean);const pagadas=await pagosEnLinea.reservasPagadas(A.pool,ids);return lista.map(x=>x._pg_id?{...x,pagado_en_linea:pagadas.has(Number(x._pg_id))}:x);}
 const personal=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado');
 const cliente=permitirRoles('Cliente');
 const pgRef=s=>String(s||'').startsWith('MONGO:')?String(s).slice(6):`pg:${s}`;
@@ -1582,7 +2728,7 @@ router.post('/personal',...personal,async(req,res)=>{try{
 }catch(e){A.error(res,e);}});
 router.get('/mias',...cliente,async(req,res)=>{try{
  const [old,nuevo]=await Promise.all([oldRequests({client_uid:req.user.uid}),listPG(null,req.user.uid)]);
- const refs=new Set(nuevo.map(x=>String(x._id)));res.json([...old.filter(x=>!refs.has(String(x._id))),...nuevo].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+ const refs=new Set(nuevo.map(x=>String(x._id)));res.json(await marcarPagos([...old.filter(x=>!refs.has(String(x._id))),...nuevo].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))));
 }catch(e){A.error(res,e);}});
 router.get('/mis-compras',...cliente,async(req,res)=>{try{
  const old=await Sale.find({client_uid:req.user.uid}).lean();const r=await A.pool.query(`SELECT v.*,r.tipo FROM ventas_pg v JOIN reservas_pg r ON r.venta_id=v.id WHERE r.cliente_uid=$1 ORDER BY v.creado_en DESC`,[req.user.uid]);
@@ -1595,7 +2741,7 @@ router.get('/',...personal,async(req,res)=>{try{
  const copied=new Set(pg.filter(x=>!String(x._id).startsWith('pg:')).map(x=>String(x._id)));
  const hist=legacy.map(v=>({_id:String(v._id),_legacy:true,venta_id:v._id,tipo:v.estatus,estatus:'Entregado',client_name:v.cliente||'Público General',total:v.total,createdAt:v.createdAt,items:v.items||[]}));
  const combined=[...pg,...old.filter(x=>!copied.has(String(x._id))),...hist].filter(s=>!q||String(s.client_name||'').toLowerCase().includes(q));
- res.json(combined.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+ res.json(await marcarPagos(combined.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))));
 }catch(e){A.error(res,e);}});
 function accion(action){return [...personal,async(req,res,next)=>{
   if(action==='liquidar' && /^[0-9a-f]{24}$/i.test(req.params.id)){
@@ -1620,69 +2766,6 @@ router.patch('/:id/cancelar',...accion('cancelar'));
 router.patch('/:id/rechazar',...accion('cancelar'));
 router.patch('/:id/liquidar',...accion('liquidar'));
 // La busqueda de Groq y el historial de chat deben seguir en las rutas Mongo existentes.
-module.exports=router;
-</file>
-
-<file path="backend/routes/pgCorteVentas.routes.js">
-'use strict';
-const express=require('express');const router=express.Router();const A=require('../services/pgAdaptador');
-const permitirRoles=require('../middleware/permitirRoles');
-const Sale=require('../models/Sale');
-const personal=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado');
-const lectura=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado','Consultor');
-const dinero=x=>Number(x).toFixed(2);
-async function pgVentas(){const r=await A.pool.query(`SELECT v.*,COALESCE(json_agg(json_build_object('product_id','pg:'||d.producto_id::text,'name',p.nombre,'price',d.precio_unitario,'quantity',d.cantidad,'total',d.subtotal))FILTER(WHERE d.id IS NOT NULL),'[]'::json)items
- FROM ventas_pg v LEFT JOIN venta_detalles_pg d ON d.venta_id=v.id LEFT JOIN productos p ON p.id=d.producto_id GROUP BY v.id ORDER BY v.creado_en DESC LIMIT 2500`);
- return r.rows.map(v=>({_id:`pg:${v.id}`,request_id:v.request_id,user_id:v.usuario_firebase,cliente:v.cliente,origen:v.origen,tipoPago:v.tipo_pago,estatus:v.estatus,total:A.num(v.total),createdAt:v.creado_en,fechaPago:v.pagado_en,
- items:v.items.map(d=>({product_id:d.product_id,name:d.name,price:A.num(d.price),quantity:A.num(d.quantity),total:A.num(d.total)}))}));}
-router.get('/',...lectura,async(req,res)=>{try{
- const [legacy,modern]=await Promise.all([Sale.find().lean(),pgVentas()]);const keys=new Set(modern.map(x=>x.request_id));
- res.json([...legacy.filter(v=>!v.request_id||!keys.has(v.request_id)),...modern].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
-}catch(e){A.error(res,e);}});
-router.post('/',...personal,(req,res)=>A.transaccion(res,async(db)=>{
- if(req.body?.estatus&&req.body.estatus!=='Pagado')A.fail(400,'Los fiados y apartados se registran en Solicitudes.');
- const requestId=String(req.body?.request_id||'').trim().slice(0,120);
- if(!requestId)A.fail(400,'Falta request_id.');const pago=String(req.body.tipoPago||'Efectivo');
- if(!['Efectivo','Tarjeta','Transferencia'].includes(pago))A.fail(400,'Forma de pago inválida.');
- await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,2026))',[requestId]);
- // Reintentos de una venta anterior al corte no deben vender por segunda vez.
- const mongoPrevia=await Sale.findOne({request_id:requestId}).lean();
- if(mongoPrevia)return mongoPrevia;
- const prev=await db.query('SELECT * FROM ventas_pg WHERE request_id=$1',[requestId]);
- if(prev.rowCount)return {_id:`pg:${prev.rows[0].id}`,total:A.num(prev.rows[0].total),estatus:prev.rows[0].estatus,request_id:requestId};
- const raw=await A.convertItems(db,req.body.items);const qty=new Map();for(const x of raw)qty.set(x.producto_id,(qty.get(x.producto_id)||0)+x.cantidad);
- const ids=[...qty.keys()].sort((a,b)=>Number(a)-Number(b));
- const stock=await db.query('SELECT id,nombre,precio_venta,precio_compra,unidad_codigo,existencias,reservado FROM productos WHERE id=ANY($1::bigint[]) AND activo=TRUE ORDER BY id FOR UPDATE',[ids]);
- if(stock.rowCount!==ids.length)A.fail(404,'Producto no encontrado.');let total=0;const lines=[];
- for(const p of stock.rows){const q=qty.get(String(p.id));if(p.unidad_codigo==='pza'&&!Number.isInteger(q))A.fail(400,`${p.nombre}: cantidad entera requerida.`);
- if(A.num(p.existencias)-A.num(p.reservado)+1e-8<q)A.fail(409,`Existencias insuficientes: ${p.nombre}`);
- const sub=Math.round(A.num(p.precio_venta)*q*100)/100;total+=sub;lines.push({p,q,sub});}
- total=Math.round(total*100)/100;
- const sale=await db.query(`INSERT INTO ventas_pg(request_id,usuario_firebase,cliente,origen,tipo_pago,estatus,total,pagado_en)VALUES($1,$2,$3,'Venta directa',$4,'Pagado',$5,NOW()) RETURNING *`,
- [requestId,req.user.uid,String(req.body?.cliente||'Público General').slice(0,150),pago,dinero(total)]);
- const detalle=[];
- for(const {p,q,sub} of lines){const ok=await db.query('UPDATE productos SET existencias=existencias-$1 WHERE id=$2 AND existencias-reservado>=$1 RETURNING id',[q,p.id]);if(!ok.rowCount)A.fail(409,'El inventario cambió durante la venta.');
- await db.query('INSERT INTO venta_detalles_pg(venta_id,producto_id,cantidad,precio_unitario,subtotal)VALUES($1,$2,$3,$4,$5)',[sale.rows[0].id,p.id,q,p.precio_venta,dinero(sub)]);
- await db.query(`INSERT INTO movimientos_inventario_pg(producto_id,tipo,delta_stock,referencia,usuario_firebase)VALUES($1,'VENTA',$2,$3,$4)`,[p.id,-q,requestId,req.user.uid]);
- detalle.push({product_id:`pg:${p.id}`,name:p.nombre,price:A.num(p.precio_venta),quantity:q,total:sub});}
- return {_id:`pg:${sale.rows[0].id}`,request_id:requestId,user_id:req.user.uid,estatus:'Pagado',tipoPago:pago,cliente:sale.rows[0].cliente,total,items:detalle,createdAt:sale.rows[0].creado_en};
-},201));
-router.patch('/:id/pagar',...personal,(req,res)=>A.transaccion(res,async(db)=>{
- const s=String(req.params.id);
- if(!s.startsWith('pg:')){
-   // Una venta histórica se cobra en Mongo, sin volver a tocar existencias.
-   if(!/^[0-9a-f]{24}$/i.test(s))A.fail(400,'Folio inválido.');
-   const updated=await Sale.findOneAndUpdate({_id:s,order_id:null,estatus:{$in:['Fiado','Apartado']}},
-    {$set:{estatus:'Pagado',tipoPago:req.body?.tipoPago||'Efectivo',fechaPago:new Date()}},{new:true});
-   if(!updated)A.fail(409,'Venta histórica inexistente o ya liquidada.');
-   return {mensaje:'Venta histórica liquidada sin afectar inventario',venta:updated};
- }
- const id=A.numericId(s),metodo=req.body?.tipoPago||'Efectivo';if(!['Efectivo','Tarjeta','Transferencia'].includes(metodo))A.fail(400,'Método inválido.');
- const sale=await db.query(`UPDATE ventas_pg SET estatus='Pagado',tipo_pago=$2,pagado_en=NOW() WHERE id=$1 AND estatus='Fiado' RETURNING *`,[id,metodo]);
- if(!sale.rowCount)A.fail(409,'Venta inexistente o ya liquidada.');
- await db.query("UPDATE reservas_pg SET estatus='Pagado',metodo_pago=$2,pagado_en=NOW(),actualizado_en=NOW() WHERE venta_id=$1",[id,metodo]);
- return {mensaje:'Venta pagada sin segundo descuento',venta:{_id:`pg:${id}`,estatus:'Pagado'}};
-}));
 module.exports=router;
 </file>
 
@@ -3153,6 +4236,186 @@ function limpiarCache() { cache.clear(); } // solo para pruebas
 module.exports = { consultar, validarCodigo, normalizar, limpiarCache, ErrorOFF };
 </file>
 
+<file path="backend/services/pagosStripe.js">
+'use strict';
+// Lógica de pagos con Stripe Checkout (modo prueba).
+// Se construye con "dependencias" (pool, adaptador, stripe) para poder probarla sin internet.
+
+const SQL_TABLA = `
+CREATE TABLE IF NOT EXISTS pagos_stripe (
+  session_id        TEXT PRIMARY KEY,
+  request_id        TEXT NOT NULL,
+  usuario_firebase  TEXT NOT NULL,
+  monto_centavos    INTEGER NOT NULL,
+  moneda            TEXT NOT NULL DEFAULT 'mxn',
+  estado            TEXT NOT NULL DEFAULT 'pendiente',
+  payment_intent    TEXT,
+  venta_request_id  TEXT,
+  creado_en         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  actualizado_en    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_pagos_stripe_request ON pagos_stripe(request_id);`;
+
+function crearServicio({ pool, A, obtenerStripe, env = process.env }) {
+  const minCentavos = () => Number(env.STRIPE_MIN_CENTAVOS) || 1000; // $10.00 MXN (confirmar en docs de Stripe)
+  const baseUrl = () => String(env.PUBLIC_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+
+  // 1) Crea la tabla si no existe (así no tienes que correr SQL a mano).
+  async function asegurarTabla() { await pool.query(SQL_TABLA); }
+
+  // 2) Calcula el total EN EL SERVIDOR con los precios de PostgreSQL
+  //    (misma regla que POST /api/ventas). Nunca se usa el precio que manda el cliente.
+  async function calcularTotalCentavos(items) {
+    const raw = await A.convertItems(pool, items);
+    const qty = new Map();
+    for (const x of raw) qty.set(x.producto_id, (qty.get(x.producto_id) || 0) + x.cantidad);
+    const ids = [...qty.keys()].sort((a, b) => Number(a) - Number(b));
+    const r = await pool.query(
+      'SELECT id,nombre,precio_venta,unidad_codigo,existencias,reservado FROM productos WHERE id=ANY($1::bigint[]) AND activo=TRUE',
+      [ids]);
+    if (r.rowCount !== ids.length) A.fail(404, 'Producto no encontrado.');
+    let total = 0;
+    for (const p of r.rows) {
+      const q = qty.get(String(p.id));
+      if (p.unidad_codigo === 'pza' && !Number.isInteger(q)) A.fail(400, `${p.nombre}: cantidad entera requerida.`);
+      if (A.num(p.existencias) - A.num(p.reservado) + 1e-8 < q) A.fail(409, `Existencias insuficientes: ${p.nombre}`);
+      total += Math.round(A.num(p.precio_venta) * q * 100) / 100;
+    }
+    total = Math.round(total * 100) / 100;
+    return Math.round(total * 100);
+  }
+
+  // 3) Abre (o reutiliza) la sesión de pago de Stripe para un cobro identificado por reqId.
+  async function abrirSesion({ uid, reqId, centavos, nombre }) {
+    const stripe = obtenerStripe();
+    const monto = centavos / 100;
+
+    const prev = await pool.query(
+      `SELECT session_id FROM pagos_stripe
+        WHERE request_id=$1 AND usuario_firebase=$2 AND monto_centavos=$3
+          AND estado IN ('pendiente','pagado') AND creado_en > NOW() - INTERVAL '25 minutes'
+        ORDER BY creado_en DESC LIMIT 1`, [reqId, uid, centavos]);
+    if (prev.rowCount) {
+      const s = await stripe.checkout.sessions.retrieve(prev.rows[0].session_id);
+      if (s.payment_status === 'paid') return { session_id: s.id, estado: 'pagado', url: null, monto };
+      if (s.status === 'open') return { session_id: s.id, estado: 'pendiente', url: s.url, monto };
+    }
+
+    const sesion = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      line_items: [{ quantity: 1, price_data: { currency: 'mxn', unit_amount: centavos, product_data: { name: nombre } } }],
+      client_reference_id: reqId,
+      metadata: { request_id: reqId, uid },
+      expires_at: Math.floor(Date.now() / 1000) + 30 * 60, // 30 min
+      success_url: `${baseUrl()}/api/pagos/gracias`,
+      cancel_url: `${baseUrl()}/api/pagos/cancelado`,
+    });
+    await pool.query(
+      'INSERT INTO pagos_stripe(session_id,request_id,usuario_firebase,monto_centavos) VALUES($1,$2,$3,$4)',
+      [sesion.id, reqId, uid, centavos]);
+    return { session_id: sesion.id, estado: 'pendiente', url: sesion.url, monto };
+  }
+
+  // 3a) Cobro de una venta en caja (carrito): el total se recalcula en el servidor.
+  async function crearSesion({ uid, requestId, items }) {
+    const reqId = String(requestId || '').trim().slice(0, 120);
+    if (!reqId) A.fail(400, 'Falta request_id.');
+    const centavos = await calcularTotalCentavos(items);
+    if (centavos < minCentavos()) {
+      A.fail(400, `Stripe requiere un cobro mínimo de $${(minCentavos() / 100).toFixed(2)} MXN.`);
+    }
+    return abrirSesion({ uid, reqId, centavos, nombre: 'Compra en tienda' });
+  }
+
+  // 3b) Pago en línea de un APARTADO. Solo el dueño, solo si la tienda ya lo preparó.
+  //     El monto es el total guardado en la reserva (nunca lo manda el cliente).
+  async function crearSesionApartado({ uid, reservaId }) {
+    const id = Number(reservaId);
+    if (!Number.isSafeInteger(id) || id < 1) A.fail(400, 'Identificador de apartado inválido.');
+    const r = await pool.query('SELECT id,tipo,estatus,cliente_uid,total FROM reservas_pg WHERE id=$1', [id]);
+    if (!r.rowCount || r.rows[0].cliente_uid !== uid) A.fail(404, 'Apartado no encontrado.'); // no revela si existe
+    const s = r.rows[0];
+    if (s.tipo !== 'Apartado') A.fail(400, 'Solo los apartados se pagan en línea.');
+    if (s.estatus === 'Pendiente') A.fail(409, 'Tu apartado aún no ha sido preparado por la tienda. Podrás pagarlo cuando esté listo.');
+    if (s.estatus !== 'Preparado') A.fail(409, 'Este apartado ya no se puede pagar en línea.');
+    const reqId = `RESERVA:${id}`;
+    const centavos = Math.round(Number(s.total) * 100);
+
+    // Si ya está pagado no se crea otra sesión (evita cobrar dos veces).
+    const pagada = await pool.query(`SELECT session_id FROM pagos_stripe WHERE request_id=$1 AND estado='pagado' LIMIT 1`, [reqId]);
+    if (pagada.rowCount) return { session_id: pagada.rows[0].session_id, estado: 'pagado', url: null, monto: centavos / 100 };
+
+    if (centavos < minCentavos()) {
+      A.fail(400, `Stripe requiere un cobro mínimo de $${(minCentavos() / 100).toFixed(2)} MXN.`);
+    }
+    return abrirSesion({ uid, reqId, centavos, nombre: `Apartado #${id}` });
+  }
+
+  // 4) Estado del pago. Si sigue pendiente, se le pregunta directamente a Stripe
+  //    (así funciona aunque el webhook tarde o no esté configurado en local).
+  async function consultarEstado({ uid, sessionId }) {
+    const r = await pool.query('SELECT * FROM pagos_stripe WHERE session_id=$1 AND usuario_firebase=$2', [sessionId, uid]);
+    if (!r.rowCount) A.fail(404, 'Pago no encontrado.');
+    let fila = r.rows[0];
+    if (fila.estado === 'pendiente') {
+      const s = await obtenerStripe().checkout.sessions.retrieve(sessionId);
+      if (s.payment_status === 'paid' && s.amount_total === fila.monto_centavos) {
+        await pool.query(`UPDATE pagos_stripe SET estado='pagado',payment_intent=$2,actualizado_en=NOW() WHERE session_id=$1 AND estado='pendiente'`,
+          [sessionId, s.payment_intent || null]);
+        fila = { ...fila, estado: 'pagado' };
+      } else if (s.status === 'expired') {
+        await pool.query(`UPDATE pagos_stripe SET estado='expirado',actualizado_en=NOW() WHERE session_id=$1 AND estado='pendiente'`, [sessionId]);
+        fila = { ...fila, estado: 'expirado' };
+      }
+    }
+    return { session_id: fila.session_id, estado: fila.estado, monto: fila.monto_centavos / 100, request_id: fila.request_id };
+  }
+
+  // 5) Eventos que Stripe envía al webhook (ya con la firma verificada).
+  async function procesarEvento(evento) {
+    const s = evento.data && evento.data.object;
+    if (!s) return;
+    if (evento.type === 'checkout.session.completed' || evento.type === 'checkout.session.async_payment_succeeded') {
+      if (s.payment_status === 'paid') {
+        await pool.query(
+          `UPDATE pagos_stripe SET estado='pagado',payment_intent=$2,actualizado_en=NOW()
+            WHERE session_id=$1 AND monto_centavos=$3 AND estado='pendiente'`,
+          [s.id, s.payment_intent || null, s.amount_total]);
+      }
+    } else if (evento.type === 'charge.refunded') {
+      // Reembolso TOTAL hecho desde el panel de Stripe: libera el apartado para poder cancelarlo.
+      if (s.refunded === true && s.payment_intent) {
+        await pool.query(`UPDATE pagos_stripe SET estado='reembolsado',actualizado_en=NOW() WHERE payment_intent=$1 AND estado='pagado'`, [s.payment_intent]);
+      }
+    } else if (evento.type === 'checkout.session.expired') {
+      await pool.query(`UPDATE pagos_stripe SET estado='expirado',actualizado_en=NOW() WHERE session_id=$1 AND estado='pendiente'`, [s.id]);
+    }
+  }
+
+  // 6) Manejador del webhook. REQUIERE el cuerpo crudo (Buffer): ver server.js.
+  async function webhook(req, res) {
+    let evento;
+    try {
+      evento = obtenerStripe().webhooks.constructEvent(req.body, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET);
+    } catch (e) {
+      console.warn('[Stripe webhook] firma inválida o sin configurar:', e.message);
+      return res.status(400).send('Firma de webhook inválida.');
+    }
+    try {
+      await procesarEvento(evento);
+      return res.json({ recibido: true });
+    } catch (e) {
+      console.error('[Stripe webhook] error al procesar:', e.message);
+      return res.status(500).json({ error: 'No se pudo procesar el evento.' }); // Stripe reintentará
+    }
+  }
+
+  return { asegurarTabla, calcularTotalCentavos, crearSesion, crearSesionApartado, consultarEstado, procesarEvento, webhook };
+}
+
+module.exports = { crearServicio };
+</file>
+
 <file path="backend/services/pgAdaptador.js">
 'use strict';
 const pool = require('../config/postgres');
@@ -3253,6 +4516,20 @@ function metodoValido(value) {
   return value;
 }
 
+// Pago en linea (Stripe) confirmado para este apartado y aun no usado en una venta.
+async function pagoEnLinea(db, s) {
+  const t = await db.query("SELECT to_regclass('public.pagos_stripe') AS t");
+  if (!t.rows[0].t) return null;
+  const r = await db.query(`SELECT session_id, monto_centavos FROM pagos_stripe
+    WHERE request_id=$1 AND estado='pagado' AND venta_request_id IS NULL
+    ORDER BY creado_en DESC LIMIT 1 FOR UPDATE`, [`RESERVA:${s.id}`]);
+  if (!r.rowCount) return null;
+  if (r.rows[0].monto_centavos !== Math.round(Number(s.total) * 100)) {
+    throw httpError(409, 'El monto pagado en linea no coincide con el total del apartado. Revisa el pago en Stripe.');
+  }
+  return r.rows[0];
+}
+
 async function crear(db, body, uid) {
   const referencia = String(body.referencia_origen ?? body.request_id ?? '').trim();
   const tipo = body.tipo;
@@ -3312,10 +4589,11 @@ async function preparar(db, id, uid) {
 async function entregar(db, id, body, uid) {
   const s = await obtenerReserva(db, validateId(id));
   if (s.estatus !== 'Preparado') throw httpError(409, 'Solo se entrega una solicitud Preparada.');
-  const metodo = metodoValido(String(body.tipoPago ?? 'Efectivo'));
-  const recibido = Number(body.montoRecibido);
+  const pagoLinea = await pagoEnLinea(db, s); // apartado ya pagado con Stripe (o null)
+  const metodo = pagoLinea ? 'Tarjeta' : metodoValido(String(body.tipoPago ?? 'Efectivo'));
+  const recibido = pagoLinea ? Number(s.total) : Number(body.montoRecibido);
   const fiado = s.tipo === 'Fiado';
-  if (!fiado && (!Number.isFinite(recibido) || recibido < Number(s.total) - 0.001)) throw httpError(400, 'Importe recibido insuficiente.');
+  if (!fiado && !pagoLinea && (!Number.isFinite(recibido) || recibido < Number(s.total) - 0.001)) throw httpError(400, 'Importe recibido insuficiente.');
   const detalles = await obtenerDetalles(db, s.id);
   const productos = await productosBloqueados(db, detalles.map(d => Number(d.producto_id)));
   const byId = new Map(productos.map(p => [Number(p.id), p]));
@@ -3324,6 +4602,7 @@ async function entregar(db, id, body, uid) {
     if (Number(p.reservado) + 1e-7 < Number(d.cantidad) || Number(p.existencias) + 1e-7 < Number(d.cantidad)) throw httpError(409, `Reserva insuficiente: ${p.nombre}`);
   }
   const requestId = `RESERVA:${s.id}`;
+  if (pagoLinea) await db.query('UPDATE pagos_stripe SET venta_request_id=$2, actualizado_en=NOW() WHERE session_id=$1', [pagoLinea.session_id, requestId]);
   const v = await db.query(`INSERT INTO ventas_pg
     (request_id, usuario_firebase, cliente, origen, tipo_pago, estatus, total, pagado_en)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
@@ -3351,6 +4630,7 @@ async function entregar(db, id, body, uid) {
 async function cancelar(db, id, uid) {
   const s = await obtenerReserva(db, validateId(id));
   if (!['Pendiente','Preparado'].includes(s.estatus)) throw httpError(409, 'No se puede cancelar una entrega o solicitud ya pagada.');
+  if (await pagoEnLinea(db, s)) throw httpError(409, 'Este apartado ya fue pagado en linea. Reembolsa el pago desde el panel de Stripe antes de cancelarlo.');
   if (s.estatus === 'Preparado') {
     const detalles = await obtenerDetalles(db, s.id);
     const productos = await productosBloqueados(db, detalles.map(d => Number(d.producto_id)));
@@ -3386,6 +4666,30 @@ async function liquidar(db, id, body) {
 }
 
 module.exports = { crear, preparar, entregar, cancelar, liquidar, obtenerDetalles };
+</file>
+
+<file path="backend/services/stripeCliente.js">
+'use strict';
+// Crea (una sola vez) el cliente de Stripe a partir de STRIPE_SECRET_KEY.
+// Regla de seguridad: en este proyecto SOLO se aceptan claves de prueba (sk_test_).
+const Stripe = require('stripe');
+
+let cliente = null;
+
+function obtenerStripe() {
+  if (cliente) return cliente;
+  const clave = process.env.STRIPE_SECRET_KEY || '';
+  if (!clave) {
+    throw Object.assign(new Error('Stripe no está configurado en el servidor.'), { status: 503 });
+  }
+  if (!clave.startsWith('sk_test_')) {
+    throw Object.assign(new Error('Solo se permiten claves de prueba de Stripe (sk_test_).'), { status: 500 });
+  }
+  cliente = new Stripe(clave);
+  return cliente;
+}
+
+module.exports = { obtenerStripe };
 </file>
 
 <file path="backend/services/validarVenta.js">
@@ -3497,6 +4801,240 @@ test('envía User-Agent y pide solo los campos necesarios', async () => {
   await consultar('3017624010701', { fetchImpl: async (u, o) => { url = u; opciones = o; return resp(200, NUTELLA); } });
   assert.match(url, /^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/3017624010701\?fields=/);
   assert.match(opciones.headers['User-Agent'], /\(.+\)/);
+});
+</file>
+
+<file path="backend/tests/pagosStripe.test.js">
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Stripe = require('stripe');
+const { crearServicio } = require('../services/pagosStripe');
+
+// ---- Dobles de prueba (sin base de datos ni internet) ----
+const A = {
+  fail(status, msg) { throw Object.assign(new Error(msg), { status }); },
+  num: Number,
+  convertItems: async (db, items) => items.map((i) => ({ producto_id: String(i.product_id), cantidad: Number(i.quantity) })),
+};
+function crearPool(respuestas = []) {
+  const llamadas = [];
+  return {
+    llamadas,
+    async query(sql, params) {
+      llamadas.push({ sql: sql.replace(/\s+/g, ' ').trim(), params });
+      for (const [patron, resp] of respuestas) if (sql.includes(patron)) return typeof resp === 'function' ? resp(params) : resp;
+      return { rowCount: 0, rows: [] };
+    },
+  };
+}
+const PRODUCTOS = { rowCount: 2, rows: [
+  { id: 1, nombre: 'Galletas', precio_venta: '10.50', unidad_codigo: 'pza', existencias: '20', reservado: '0' },
+  { id: 2, nombre: 'Refresco', precio_venta: '3.33', unidad_codigo: 'pza', existencias: '20', reservado: '0' },
+] };
+const ITEMS = [{ product_id: 1, quantity: 2 }, { product_id: 2, quantity: 3 }]; // 21.00 + 9.99 = 30.99
+const env = { STRIPE_WEBHOOK_SECRET: 'whsec_prueba', PUBLIC_BASE_URL: 'http://localhost:3000' };
+
+test('el total se calcula en el servidor, en centavos exactos', async () => {
+  const s = crearServicio({ pool: crearPool([['FROM productos', PRODUCTOS]]), A, obtenerStripe: () => null, env });
+  assert.equal(await s.calcularTotalCentavos(ITEMS), 3099);
+});
+
+test('rechaza si no hay existencias suficientes', async () => {
+  const pobre = { rowCount: 1, rows: [{ ...PRODUCTOS.rows[0], existencias: '1' }] };
+  const s = crearServicio({ pool: crearPool([['FROM productos', pobre]]), A, obtenerStripe: () => null, env });
+  await assert.rejects(s.calcularTotalCentavos([{ product_id: 1, quantity: 2 }]), { status: 409 });
+});
+
+test('rechaza producto inexistente', async () => {
+  const s = crearServicio({ pool: crearPool([['FROM productos', { rowCount: 1, rows: [PRODUCTOS.rows[0]] }]]), A, obtenerStripe: () => null, env });
+  await assert.rejects(s.calcularTotalCentavos(ITEMS), { status: 404 });
+});
+
+test('crearSesion: manda a Stripe el monto del servidor, en mxn, con expiración', async () => {
+  let args;
+  const stripe = { checkout: { sessions: { create: async (a) => { args = a; return { id: 'cs_test_abc', url: 'https://checkout.stripe.com/c/pay/cs_test_abc' }; } } } };
+  const pool = crearPool([['FROM productos', PRODUCTOS]]);
+  const s = crearServicio({ pool, A, obtenerStripe: () => stripe, env });
+  const r = await s.crearSesion({ uid: 'u1', requestId: 'venta_1', items: ITEMS });
+  assert.equal(args.line_items[0].price_data.unit_amount, 3099);
+  assert.equal(args.line_items[0].price_data.currency, 'mxn');
+  assert.equal(args.mode, 'payment');
+  assert.equal(args.metadata.request_id, 'venta_1');
+  assert.ok(args.expires_at > Date.now() / 1000);
+  assert.equal(args.success_url, 'http://localhost:3000/api/pagos/gracias');
+  assert.deepEqual(r, { session_id: 'cs_test_abc', estado: 'pendiente', url: 'https://checkout.stripe.com/c/pay/cs_test_abc', monto: 30.99 });
+  assert.ok(pool.llamadas.some((c) => c.sql.startsWith('INSERT INTO pagos_stripe') && c.params[3] === 3099));
+});
+
+test('crearSesion: rechaza montos menores al mínimo', async () => {
+  const barato = { rowCount: 1, rows: [{ ...PRODUCTOS.rows[1] }] };
+  const s = crearServicio({ pool: crearPool([['FROM productos', barato]]), A, obtenerStripe: () => ({}), env });
+  await assert.rejects(s.crearSesion({ uid: 'u1', requestId: 'v', items: [{ product_id: 2, quantity: 1 }] }), { status: 400 });
+});
+
+test('crearSesion: sin request_id falla', async () => {
+  const s = crearServicio({ pool: crearPool(), A, obtenerStripe: () => ({}), env });
+  await assert.rejects(s.crearSesion({ uid: 'u1', requestId: '', items: ITEMS }), { status: 400 });
+});
+
+test('crearSesion: reutiliza la sesión abierta del mismo carrito (evita doble cobro)', async () => {
+  let creadas = 0;
+  const stripe = { checkout: { sessions: {
+    retrieve: async () => ({ id: 'cs_test_vieja', status: 'open', payment_status: 'unpaid', url: 'https://checkout.stripe.com/x' }),
+    create: async () => { creadas++; return { id: 'cs_test_nueva', url: 'u' }; } } } };
+  const pool = crearPool([['FROM productos', PRODUCTOS], ['FROM pagos_stripe', { rowCount: 1, rows: [{ session_id: 'cs_test_vieja' }] }]]);
+  const s = crearServicio({ pool, A, obtenerStripe: () => stripe, env });
+  const r = await s.crearSesion({ uid: 'u1', requestId: 'venta_1', items: ITEMS });
+  assert.equal(r.session_id, 'cs_test_vieja');
+  assert.equal(creadas, 0);
+});
+
+test('consultarEstado: marca pagado cuando Stripe confirma y el monto coincide', async () => {
+  const fila = { session_id: 'cs_test_1', request_id: 'v1', usuario_firebase: 'u1', monto_centavos: 3099, estado: 'pendiente' };
+  const pool = crearPool([['SELECT * FROM pagos_stripe', { rowCount: 1, rows: [fila] }]]);
+  const stripe = { checkout: { sessions: { retrieve: async () => ({ payment_status: 'paid', amount_total: 3099, payment_intent: 'pi_1', status: 'complete' }) } } };
+  const r = await crearServicio({ pool, A, obtenerStripe: () => stripe, env }).consultarEstado({ uid: 'u1', sessionId: 'cs_test_1' });
+  assert.equal(r.estado, 'pagado');
+  assert.ok(pool.llamadas.some((c) => c.sql.includes("SET estado='pagado'")));
+});
+
+test('consultarEstado: NO marca pagado si el monto de Stripe no coincide', async () => {
+  const fila = { session_id: 'cs_test_1', request_id: 'v1', usuario_firebase: 'u1', monto_centavos: 3099, estado: 'pendiente' };
+  const pool = crearPool([['SELECT * FROM pagos_stripe', { rowCount: 1, rows: [fila] }]]);
+  const stripe = { checkout: { sessions: { retrieve: async () => ({ payment_status: 'paid', amount_total: 100, status: 'complete' }) } } };
+  const r = await crearServicio({ pool, A, obtenerStripe: () => stripe, env }).consultarEstado({ uid: 'u1', sessionId: 'cs_test_1' });
+  assert.equal(r.estado, 'pendiente');
+});
+
+test('consultarEstado: un usuario no puede ver el pago de otro (404)', async () => {
+  const pool = crearPool(); // la consulta filtra por usuario y no devuelve filas
+  await assert.rejects(crearServicio({ pool, A, obtenerStripe: () => ({}), env }).consultarEstado({ uid: 'otro', sessionId: 'cs_test_1' }), { status: 404 });
+  assert.deepEqual(pool.llamadas[0].params, ['cs_test_1', 'otro']);
+});
+
+test('procesarEvento: pagado actualiza; sin pagar o evento desconocido no hacen nada', async () => {
+  const pool = crearPool(); const s = crearServicio({ pool, A, obtenerStripe: () => ({}), env });
+  await s.procesarEvento({ type: 'checkout.session.completed', data: { object: { id: 'cs_test_1', payment_status: 'unpaid', amount_total: 3099 } } });
+  await s.procesarEvento({ type: 'otro.evento', data: { object: { id: 'x' } } });
+  assert.equal(pool.llamadas.length, 0);
+  await s.procesarEvento({ type: 'checkout.session.completed', data: { object: { id: 'cs_test_1', payment_status: 'paid', amount_total: 3099, payment_intent: 'pi_9' } } });
+  assert.equal(pool.llamadas.length, 1);
+  assert.deepEqual(pool.llamadas[0].params, ['cs_test_1', 'pi_9', 3099]);
+  await s.procesarEvento({ type: 'checkout.session.expired', data: { object: { id: 'cs_test_2' } } });
+  assert.match(pool.llamadas[1].sql, /estado='expirado'/);
+});
+
+// ---- Webhook con la librería REAL de Stripe (firma verdadera) ----
+function resFalso() { const r = { codigo: 200 }; r.status = (c) => { r.codigo = c; return r; }; r.json = (o) => { r.cuerpo = o; return r; }; r.send = (t) => { r.cuerpo = t; return r; }; return r; }
+const stripeReal = new Stripe('sk_test_clave_falsa_para_pruebas');
+const EVENTO = JSON.stringify({ id: 'evt_1', object: 'event', type: 'checkout.session.completed',
+  data: { object: { id: 'cs_test_1', object: 'checkout.session', payment_status: 'paid', amount_total: 3099, payment_intent: 'pi_1' } } });
+const firmar = (cuerpo) => stripeReal.webhooks.generateTestHeaderString({ payload: cuerpo, secret: env.STRIPE_WEBHOOK_SECRET });
+
+test('webhook: firma válida con cuerpo crudo => 200 y actualiza el pago', async () => {
+  const pool = crearPool(); const s = crearServicio({ pool, A, obtenerStripe: () => stripeReal, env });
+  const res = resFalso();
+  await s.webhook({ body: Buffer.from(EVENTO), headers: { 'stripe-signature': firmar(EVENTO) } }, res);
+  assert.equal(res.codigo, 200);
+  assert.equal(pool.llamadas.length, 1);
+});
+
+test('webhook: firma inválida => 400 y no toca la base de datos', async () => {
+  const pool = crearPool(); const s = crearServicio({ pool, A, obtenerStripe: () => stripeReal, env });
+  const res = resFalso();
+  await s.webhook({ body: Buffer.from(EVENTO), headers: { 'stripe-signature': 't=1,v1=abc' } }, res);
+  assert.equal(res.codigo, 400);
+  assert.equal(pool.llamadas.length, 0);
+});
+
+test('webhook: cuerpo alterado después de firmar => 400', async () => {
+  const pool = crearPool(); const s = crearServicio({ pool, A, obtenerStripe: () => stripeReal, env });
+  const res = resFalso();
+  await s.webhook({ body: Buffer.from(EVENTO.replace('3099', '1')), headers: { 'stripe-signature': firmar(EVENTO) } }, res);
+  assert.equal(res.codigo, 400);
+});
+
+test('webhook: si el cuerpo llega ya convertido a objeto (express.json antes) => 400', async () => {
+  const pool = crearPool(); const s = crearServicio({ pool, A, obtenerStripe: () => stripeReal, env });
+  const res = resFalso();
+  await s.webhook({ body: JSON.parse(EVENTO), headers: { 'stripe-signature': firmar(EVENTO) } }, res);
+  assert.equal(res.codigo, 400);
+});
+
+test('webhook: sin firma o sin STRIPE_WEBHOOK_SECRET => 400', async () => {
+  const s = crearServicio({ pool: crearPool(), A, obtenerStripe: () => stripeReal, env: {} });
+  const res = resFalso();
+  await s.webhook({ body: Buffer.from(EVENTO), headers: { 'stripe-signature': firmar(EVENTO) } }, res);
+  assert.equal(res.codigo, 400);
+});
+
+// =====================================================================
+// Pago en línea de APARTADOS
+// =====================================================================
+const { reservasPagadas } = require('../services/pagosEnLinea');
+const APARTADO = { rowCount: 1, rows: [{ id: 5, tipo: 'Apartado', estatus: 'Preparado', cliente_uid: 'c1', total: '98.88' }] };
+const conApartado = (fila = {}) => ({ rowCount: 1, rows: [{ ...APARTADO.rows[0], ...fila }] });
+const stripeConCreate = (registro) => ({ checkout: { sessions: { create: async (a) => { registro.args = a; return { id: 'cs_test_ap', url: 'https://checkout.stripe.com/ap' }; } } } });
+
+test('apartado: crea la sesión con el total guardado en la reserva (98.88 => 9888 centavos)', async () => {
+  const reg = {}; const pool = crearPool([['FROM reservas_pg', APARTADO]]);
+  const s = crearServicio({ pool, A, obtenerStripe: () => stripeConCreate(reg), env });
+  const r = await s.crearSesionApartado({ uid: 'c1', reservaId: '5' });
+  assert.equal(reg.args.line_items[0].price_data.unit_amount, 9888);
+  assert.equal(reg.args.client_reference_id, 'RESERVA:5');
+  assert.deepEqual(r, { session_id: 'cs_test_ap', estado: 'pendiente', url: 'https://checkout.stripe.com/ap', monto: 98.88 });
+  assert.ok(pool.llamadas.some((c) => c.sql.startsWith('INSERT INTO pagos_stripe') && c.params[1] === 'RESERVA:5' && c.params[3] === 9888));
+});
+
+test('apartado: un cliente NO puede pagar el apartado de otro (404)', async () => {
+  const s = crearServicio({ pool: crearPool([['FROM reservas_pg', APARTADO]]), A, obtenerStripe: () => ({}), env });
+  await assert.rejects(s.crearSesionApartado({ uid: 'otro', reservaId: '5' }), { status: 404 });
+});
+
+test('apartado: reserva inexistente => 404; id inválido => 400', async () => {
+  const s = crearServicio({ pool: crearPool(), A, obtenerStripe: () => ({}), env });
+  await assert.rejects(s.crearSesionApartado({ uid: 'c1', reservaId: '5' }), { status: 404 });
+  await assert.rejects(s.crearSesionApartado({ uid: 'c1', reservaId: 'abc' }), { status: 400 });
+  await assert.rejects(s.crearSesionApartado({ uid: 'c1', reservaId: '-3' }), { status: 400 });
+});
+
+test('apartado: solo Apartado y solo cuando la tienda ya lo preparó', async () => {
+  const mk = (fila) => crearServicio({ pool: crearPool([['FROM reservas_pg', conApartado(fila)]]), A, obtenerStripe: () => ({}), env });
+  await assert.rejects(mk({ tipo: 'Fiado' }).crearSesionApartado({ uid: 'c1', reservaId: '5' }), { status: 400 });
+  await assert.rejects(mk({ estatus: 'Pendiente' }).crearSesionApartado({ uid: 'c1', reservaId: '5' }), /aún no ha sido preparado/);
+  await assert.rejects(mk({ estatus: 'Pagado' }).crearSesionApartado({ uid: 'c1', reservaId: '5' }), { status: 409 });
+  await assert.rejects(mk({ estatus: 'Rechazado' }).crearSesionApartado({ uid: 'c1', reservaId: '5' }), { status: 409 });
+});
+
+test('apartado: si ya está pagado NO se crea otra sesión (evita doble cobro)', async () => {
+  let creadas = 0;
+  const stripe = { checkout: { sessions: { create: async () => { creadas++; return {}; } } } };
+  const pool = crearPool([['FROM reservas_pg', APARTADO], ["estado='pagado' LIMIT 1", { rowCount: 1, rows: [{ session_id: 'cs_test_vieja' }] }]]);
+  const r = await crearServicio({ pool, A, obtenerStripe: () => stripe, env }).crearSesionApartado({ uid: 'c1', reservaId: '5' });
+  assert.equal(r.estado, 'pagado');
+  assert.equal(r.session_id, 'cs_test_vieja');
+  assert.equal(creadas, 0);
+});
+
+test('webhook charge.refunded: reembolso TOTAL marca reembolsado; parcial se ignora', async () => {
+  const pool = crearPool(); const s = crearServicio({ pool, A, obtenerStripe: () => ({}), env });
+  await s.procesarEvento({ type: 'charge.refunded', data: { object: { refunded: false, payment_intent: 'pi_1' } } });
+  assert.equal(pool.llamadas.length, 0);
+  await s.procesarEvento({ type: 'charge.refunded', data: { object: { refunded: true, payment_intent: 'pi_1' } } });
+  assert.match(pool.llamadas[0].sql, /estado='reembolsado'/);
+  assert.deepEqual(pool.llamadas[0].params, ['pi_1']);
+});
+
+test('reservasPagadas: devuelve los ids pagados; sin tabla o con error => vacío (nunca rompe)', async () => {
+  const ok = crearPool([['to_regclass', { rows: [{ t: 'pagos_stripe' }] }], ['FROM pagos_stripe', { rows: [{ request_id: 'RESERVA:5' }, { request_id: 'RESERVA:12' }] }]]);
+  assert.deepEqual([...(await reservasPagadas(ok, ['5', 7, 12, 'x']))].sort((a, b) => a - b), [5, 12]);
+  assert.deepEqual(ok.llamadas[1].params, [['RESERVA:5', 'RESERVA:7', 'RESERVA:12']]);
+  assert.equal((await reservasPagadas(crearPool([['to_regclass', { rows: [{ t: null }] }]]), [5])).size, 0);
+  const roto = { query: async () => { throw new Error('caída'); } };
+  const origError = console.error; console.error = () => {};
+  try { assert.equal((await reservasPagadas(roto, [5])).size, 0); } finally { console.error = origError; }
+  assert.equal((await reservasPagadas(crearPool(), [])).size, 0);
 });
 </file>
 
@@ -5032,6 +6570,7 @@ class _ClienteScreenState extends State<ClienteScreen> {
 <file path="frontend/lib/screens/mis_movimientos_screen.dart">
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/cliente_service.dart';
 
 class MisMovimientosScreen extends StatefulWidget {
@@ -5042,6 +6581,7 @@ class _MisMovimientosScreenState extends State<MisMovimientosScreen> {
   final api=ClienteService();
   List<Map<String,dynamic>> solicitudes=[],compras=[];
   bool cargando=true;String error='';
+  String pagando=''; // id del apartado que se está pagando en este momento
   @override void initState(){super.initState();_cargar();}
   Future<void> _cargar() async {
     try{
@@ -5050,6 +6590,88 @@ class _MisMovimientosScreenState extends State<MisMovimientosScreen> {
     }catch(e){if(mounted)setState(()=>error='$e');}
     finally{if(mounted)setState(()=>cargando=false);}
   }
+
+  void _aviso(String texto){
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(texto)));
+  }
+
+  // 1) Pide a nuestro backend la sesión de pago, 2) abre la página de Stripe,
+  // 3) espera la confirmación, 4) recarga la lista.
+  Future<void> _pagar(Map<String,dynamic> x) async {
+    final id='${x['_pg_id']}';
+    setState(()=>pagando=id);
+    try{
+      final r=await api.crearPagoApartado(id);
+      if(r['estado']=='pagado'){await _cargar();_aviso('Este apartado ya estaba pagado.');return;}
+      final url=r['url']?.toString();
+      final sid=r['session_id']?.toString();
+      if(url==null||sid==null)throw Exception('No se recibió la página de pago.');
+      final abierto=await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);
+      if(!abierto)throw Exception('No se pudo abrir la página de pago. Revisa que el navegador permita ventanas emergentes.');
+      if(!mounted)return;
+      final pagado=await _esperarPago(sid);
+      await _cargar();
+      _aviso(pagado?'Pago recibido. Tu apartado quedó pagado.':'No se confirmó el pago. Si ya pagaste, toca actualizar en unos segundos.');
+    }catch(e){
+      _aviso(e.toString().replaceFirst('Exception: ',''));
+    }finally{
+      if(mounted)setState(()=>pagando='');
+    }
+  }
+
+  // Consulta el estado cada 3 s (máximo 10 min) mientras el cliente paga en la pestaña de Stripe.
+  Future<bool> _esperarPago(String sid) async {
+    bool cerrado=false;
+    showDialog<void>(context:context,barrierDismissible:false,builder:(ctx)=>AlertDialog(
+      title:const Text('Esperando tu pago'),
+      content:const Column(mainAxisSize:MainAxisSize.min,children:[
+        CircularProgressIndicator(),SizedBox(height:16),
+        Text('Completa el pago en la pestaña de Stripe. Esta ventana se cerrará sola al confirmarse.',textAlign:TextAlign.center),
+      ]),
+      actions:[TextButton(onPressed:(){cerrado=true;Navigator.of(ctx).pop();},child:const Text('Cerrar'))],
+    ));
+    var pagado=false;
+    for(var i=0;i<200&&!cerrado&&mounted;i++){
+      await Future.delayed(const Duration(seconds:3));
+      if(cerrado||!mounted)break;
+      try{
+        final estado=await api.estadoPago(sid);
+        if(estado=='pagado'){pagado=true;break;}
+        if(estado=='expirado')break;
+      }catch(_){/* se reintenta en la siguiente vuelta */}
+    }
+    if(mounted&&!cerrado)Navigator.of(context,rootNavigator:true).pop();
+    return pagado;
+  }
+
+  // Precio y, a su lado, el botón "Pagar" (o la marca de pagado).
+  Widget _precioYPago(Map<String,dynamic> x){
+    final precio=Text('\$${x['total']}');
+    final pagado=x['pagado_en_linea']==true;
+    final id=x['_pg_id']?.toString();
+    final preparado=x['tipo']=='Apartado'&&x['estatus']=='Preparado';
+    if(pagado&&preparado){
+      return Row(mainAxisSize:MainAxisSize.min,children:[
+        precio,const SizedBox(width:10),
+        const Icon(Icons.check_circle,color:Colors.green,size:18),const SizedBox(width:4),
+        const Text('Pagado en línea',style:TextStyle(color:Colors.green,fontWeight:FontWeight.bold)),
+      ]);
+    }
+    if(preparado&&id!=null){
+      return Row(mainAxisSize:MainAxisSize.min,children:[
+        precio,const SizedBox(width:10),
+        FilledButton.icon(
+          onPressed:pagando.isNotEmpty?null:()=>_pagar(x),
+          icon:pagando==id
+            ?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white))
+            :const Icon(Icons.credit_card,size:18),
+          label:const Text('Pagar'),
+        ),
+      ]);
+    }
+    return precio;
+  }
+
   @override Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Mi cuenta'),actions:[IconButton(onPressed:_cargar,icon:const Icon(Icons.refresh))]),
     body:cargando?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
@@ -5058,8 +6680,11 @@ class _MisMovimientosScreenState extends State<MisMovimientosScreen> {
       const SizedBox(height:18),const Text('Mis solicitudes de apartado y fiado',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xFF002254))),
       if(solicitudes.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('No has enviado solicitudes.')),
       ...solicitudes.map((x)=>Card(child:ListTile(title:Text('${x['tipo']} · ${x['estatus']}'),
-        subtitle:Text((x['items'] as List? ?? []).map((i)=>'${i['name']} × ${i['quantity']}').join(', ')),
-        trailing:Text('\$${x['total']}')))),
+        subtitle:Text([
+          (x['items'] as List? ?? []).map((i)=>'${i['name']} × ${i['quantity']}').join(', '),
+          if(x['tipo']=='Apartado'&&x['estatus']=='Pendiente')'Podrás pagarlo en línea cuando la tienda lo prepare.',
+        ].join('\n')),
+        trailing:_precioYPago(x)))),
       const SizedBox(height:18),const Text('Mis compras y ventas pendientes',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xFF002254))),
       if(compras.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('Aún no tienes compras registradas con tu cuenta.')),
       ...compras.map((x)=>Card(child:ListTile(title:Text('Venta · ${x['estatus']}'),
@@ -5269,6 +6894,24 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
   Future<void> _registrarVenta(Map<String,dynamic> solicitud) async {
     final fiado='${solicitud['tipo']}'=='Fiado';
     final total=double.tryParse('${solicitud['total']}')??0;
+    if(solicitud['pagado_en_linea']==true&&!fiado){
+      final confirmar=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('Apartado pagado en línea'),
+        content:Text('${solicitud['client_name']} ya pagó \$${total.toStringAsFixed(2)} con tarjeta (Stripe). '
+          'No cobres de nuevo: confirma solo la entrega de los productos.'),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar entrega')),
+        ],
+      ));
+      if(confirmar!=true)return;
+      try{
+        await api.registrarEntrega('${solicitud['_id']}',metodo:'Tarjeta');
+        await _cargar();
+        _mensaje('Entrega registrada. El apartado ya estaba pagado en línea.');
+      }catch(e){_mensaje('$e');}
+      return;
+    }
     final efectivo=TextEditingController(text:total.toStringAsFixed(2));
     String metodo='Efectivo';
     final items=(solicitud['items'] as List? ?? []).map((x)=>Map<String,dynamic>.from(x as Map)).toList();
@@ -5460,8 +7103,8 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
         final estado='${s['estatus']}',items=(s['items'] as List? ?? []);
         final total=double.tryParse('${s['total']}')??0;
         return Card(color:_fondo,margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Wrap(spacing:14,children:[Text('${s['tipo']} · $estado',style:const TextStyle(color:_azul,fontSize:19,fontWeight:FontWeight.bold)),Text('\$${total.toStringAsFixed(2)}',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))]),
-          const SizedBox(height:4),Text('${s['client_name']} · ${s['client_email']??''}'),
+          Wrap(spacing:14,children:[Text('${s['tipo']} · $estado',style:const TextStyle(color:_azul,fontSize:19,fontWeight:FontWeight.bold)),Text('\$${total.toStringAsFixed(2)}',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+            if(s['pagado_en_linea']==true)const Text('Pagado en línea ✓',style:TextStyle(color:Colors.green,fontWeight:FontWeight.bold))]),const SizedBox(height:4),Text('${s['client_name']} · ${s['client_email']??''}'),
           if(s['_legacy']==true)const Padding(padding:EdgeInsets.only(top:5),child:Text('Registro anterior: ya fue entregado y descontado. Solo falta cobrar.',style:TextStyle(fontSize:12,color:Colors.deepOrange))),
           const Divider(),...items.map((p)=>Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Text('${p['name']} × ${p['quantity']}'))),
           const SizedBox(height:10),Wrap(spacing:8,runSpacing:7,children:[
@@ -5784,6 +7427,21 @@ class ClienteService {
   Future<List<Map<String,dynamic>>> misCompras() async {
     final r=await _dio.get('$_baseUrl/api/solicitudes/mis-compras',options:await _auth());
     return (r.data as List).map((x)=>Map<String,dynamic>.from(x as Map)).toList();
+  }
+    /// Inicia el pago en línea de un apartado. Devuelve {url, session_id, estado, monto}.
+  Future<Map<String,dynamic>> crearPagoApartado(String reservaId) async {
+    try {
+      final r=await _dio.post('$_baseUrl/api/pagos/apartado/$reservaId/crear-sesion',options:await _auth());
+      return Map<String,dynamic>.from(r.data as Map);
+    } on DioException catch(e){
+      final d=e.response?.data;
+      throw Exception(d is Map?(d['error']??'No se pudo iniciar el pago.'):'No se pudo iniciar el pago.');
+    }
+  }
+  /// Estado del pago: pendiente | pagado | expirado
+  Future<String> estadoPago(String sessionId) async {
+    final r=await _dio.get('$_baseUrl/api/pagos/estado/$sessionId',options:await _auth());
+    return ((r.data as Map)['estado']??'pendiente').toString();
   }
   Future<List<Map<String,dynamic>>> solicitudesPersonal({String buscar='',String tipo='Todos'}) async {
     final r=await _dio.get('$_baseUrl/api/solicitudes',options:await _auth(),queryParameters:{
@@ -10627,6 +12285,83 @@ module.exports = async function verificarJWT(req, res, next) {
 };
 </file>
 
+<file path="backend/routes/pgCorteVentas.routes.js">
+'use strict';
+const express=require('express');const router=express.Router();const A=require('../services/pgAdaptador');
+const permitirRoles=require('../middleware/permitirRoles');
+const Sale=require('../models/Sale');
+const personal=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado');
+const lectura=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado','Consultor');
+const dinero=x=>Number(x).toFixed(2);
+async function pgVentas(){const r=await A.pool.query(`SELECT v.*,COALESCE(json_agg(json_build_object('product_id','pg:'||d.producto_id::text,'name',p.nombre,'price',d.precio_unitario,'quantity',d.cantidad,'total',d.subtotal))FILTER(WHERE d.id IS NOT NULL),'[]'::json)items
+ FROM ventas_pg v LEFT JOIN venta_detalles_pg d ON d.venta_id=v.id LEFT JOIN productos p ON p.id=d.producto_id GROUP BY v.id ORDER BY v.creado_en DESC LIMIT 2500`);
+ return r.rows.map(v=>({_id:`pg:${v.id}`,request_id:v.request_id,user_id:v.usuario_firebase,cliente:v.cliente,origen:v.origen,tipoPago:v.tipo_pago,estatus:v.estatus,total:A.num(v.total),createdAt:v.creado_en,fechaPago:v.pagado_en,
+ items:v.items.map(d=>({product_id:d.product_id,name:d.name,price:A.num(d.price),quantity:A.num(d.quantity),total:A.num(d.total)}))}));}
+router.get('/',...lectura,async(req,res)=>{try{
+ const [legacy,modern]=await Promise.all([Sale.find().lean(),pgVentas()]);const keys=new Set(modern.map(x=>x.request_id));
+ res.json([...legacy.filter(v=>!v.request_id||!keys.has(v.request_id)),...modern].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+}catch(e){A.error(res,e);}});
+router.post('/',...personal,(req,res)=>A.transaccion(res,async(db)=>{
+ if(req.body?.estatus&&req.body.estatus!=='Pagado')A.fail(400,'Los fiados y apartados se registran en Solicitudes.');
+ const requestId=String(req.body?.request_id||'').trim().slice(0,120);
+ if(!requestId)A.fail(400,'Falta request_id.');const pago=String(req.body.tipoPago||'Efectivo');
+ if(!['Efectivo','Tarjeta','Transferencia'].includes(pago))A.fail(400,'Forma de pago inválida.');
+ await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,2026))',[requestId]);
+ // Reintentos de una venta anterior al corte no deben vender por segunda vez.
+ const mongoPrevia=await Sale.findOne({request_id:requestId}).lean();
+ if(mongoPrevia)return mongoPrevia;
+ const prev=await db.query('SELECT * FROM ventas_pg WHERE request_id=$1',[requestId]);
+ if(prev.rowCount)return {_id:`pg:${prev.rows[0].id}`,total:A.num(prev.rows[0].total),estatus:prev.rows[0].estatus,request_id:requestId};
+ const raw=await A.convertItems(db,req.body.items);const qty=new Map();for(const x of raw)qty.set(x.producto_id,(qty.get(x.producto_id)||0)+x.cantidad);
+ const ids=[...qty.keys()].sort((a,b)=>Number(a)-Number(b));
+ const stock=await db.query('SELECT id,nombre,precio_venta,precio_compra,unidad_codigo,existencias,reservado FROM productos WHERE id=ANY($1::bigint[]) AND activo=TRUE ORDER BY id FOR UPDATE',[ids]);
+ if(stock.rowCount!==ids.length)A.fail(404,'Producto no encontrado.');let total=0;const lines=[];
+ for(const p of stock.rows){const q=qty.get(String(p.id));if(p.unidad_codigo==='pza'&&!Number.isInteger(q))A.fail(400,`${p.nombre}: cantidad entera requerida.`);
+ if(A.num(p.existencias)-A.num(p.reservado)+1e-8<q)A.fail(409,`Existencias insuficientes: ${p.nombre}`);
+ const sub=Math.round(A.num(p.precio_venta)*q*100)/100;total+=sub;lines.push({p,q,sub});}
+ total=Math.round(total*100)/100;
+  // --- Stripe: si la venta trae stripe_session_id, el pago debe estar confirmado ---
+ const stripeSid=String(req.body?.stripe_session_id||'').trim();
+ if(stripeSid){
+  if(pago!=='Tarjeta')A.fail(400,'El pago de Stripe solo aplica a Tarjeta.');
+  const sp=await db.query('SELECT * FROM pagos_stripe WHERE session_id=$1 FOR UPDATE',[stripeSid]);
+  if(!sp.rowCount)A.fail(404,'Pago de Stripe no encontrado.');
+  const f=sp.rows[0];
+  if(f.usuario_firebase!==req.user.uid)A.fail(403,'El pago pertenece a otro usuario.');
+  if(f.estado!=='pagado')A.fail(402,'El pago de Stripe aún no está confirmado.');
+  if(f.request_id!==requestId)A.fail(409,'El pago pertenece a otra venta.');
+  if(f.monto_centavos!==Math.round(total*100))A.fail(409,'El monto pagado no coincide con el total de la venta.');
+  if(f.venta_request_id&&f.venta_request_id!==requestId)A.fail(409,'Este pago ya se usó en otra venta.');
+ }
+ const sale=await db.query(`INSERT INTO ventas_pg(request_id,usuario_firebase,cliente,origen,tipo_pago,estatus,total,pagado_en)VALUES($1,$2,$3,'Venta directa',$4,'Pagado',$5,NOW()) RETURNING *`,
+ [requestId,req.user.uid,String(req.body?.cliente||'Público General').slice(0,150),pago,dinero(total)]);
+  if(stripeSid)await db.query('UPDATE pagos_stripe SET venta_request_id=$2,actualizado_en=NOW() WHERE session_id=$1',[stripeSid,requestId]);
+ const detalle=[];
+ for(const {p,q,sub} of lines){const ok=await db.query('UPDATE productos SET existencias=existencias-$1 WHERE id=$2 AND existencias-reservado>=$1 RETURNING id',[q,p.id]);if(!ok.rowCount)A.fail(409,'El inventario cambió durante la venta.');
+ await db.query('INSERT INTO venta_detalles_pg(venta_id,producto_id,cantidad,precio_unitario,subtotal)VALUES($1,$2,$3,$4,$5)',[sale.rows[0].id,p.id,q,p.precio_venta,dinero(sub)]);
+ await db.query(`INSERT INTO movimientos_inventario_pg(producto_id,tipo,delta_stock,referencia,usuario_firebase)VALUES($1,'VENTA',$2,$3,$4)`,[p.id,-q,requestId,req.user.uid]);
+ detalle.push({product_id:`pg:${p.id}`,name:p.nombre,price:A.num(p.precio_venta),quantity:q,total:sub});}
+ return {_id:`pg:${sale.rows[0].id}`,request_id:requestId,user_id:req.user.uid,estatus:'Pagado',tipoPago:pago,cliente:sale.rows[0].cliente,total,items:detalle,createdAt:sale.rows[0].creado_en};
+},201));
+router.patch('/:id/pagar',...personal,(req,res)=>A.transaccion(res,async(db)=>{
+ const s=String(req.params.id);
+ if(!s.startsWith('pg:')){
+   // Una venta histórica se cobra en Mongo, sin volver a tocar existencias.
+   if(!/^[0-9a-f]{24}$/i.test(s))A.fail(400,'Folio inválido.');
+   const updated=await Sale.findOneAndUpdate({_id:s,order_id:null,estatus:{$in:['Fiado','Apartado']}},
+    {$set:{estatus:'Pagado',tipoPago:req.body?.tipoPago||'Efectivo',fechaPago:new Date()}},{new:true});
+   if(!updated)A.fail(409,'Venta histórica inexistente o ya liquidada.');
+   return {mensaje:'Venta histórica liquidada sin afectar inventario',venta:updated};
+ }
+ const id=A.numericId(s),metodo=req.body?.tipoPago||'Efectivo';if(!['Efectivo','Tarjeta','Transferencia'].includes(metodo))A.fail(400,'Método inválido.');
+ const sale=await db.query(`UPDATE ventas_pg SET estatus='Pagado',tipo_pago=$2,pagado_en=NOW() WHERE id=$1 AND estatus='Fiado' RETURNING *`,[id,metodo]);
+ if(!sale.rowCount)A.fail(409,'Venta inexistente o ya liquidada.');
+ await db.query("UPDATE reservas_pg SET estatus='Pagado',metodo_pago=$2,pagado_en=NOW(),actualizado_en=NOW() WHERE venta_id=$1",[id,metodo]);
+ return {mensaje:'Venta pagada sin segundo descuento',venta:{_id:`pg:${id}`,estatus:'Pagado'}};
+}));
+module.exports=router;
+</file>
+
 <file path="backend/routes/proveedores.routes.js">
 const express = require('express');
 const router = express.Router();
@@ -12987,33 +14722,6 @@ router.patch('/:id/pagar', verificarJWT, async (req,res)=>{
 module.exports = router;
 </file>
 
-<file path="backend/package.json">
-{
-  "name": "backend",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "node --test",
-    "start": "node server.js"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "dependencies": {
-    "cors": "^2.8.6",
-    "dotenv": "^17.4.2",
-    "exceljs": "^4.4.0",
-    "express": "^5.2.1",
-    "firebase-admin": "^14.2.0",
-    "mongoose": "^9.7.3",
-    "pg": "^8.23.1",
-    "sequelize": "^6.37.8"
-  }
-}
-</file>
-
 <file path="frontend/android/app/src/main/AndroidManifest.xml">
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -14716,6 +16424,34 @@ const ProductSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 module.exports = mongoose.model('Product', ProductSchema, 'products');
+</file>
+
+<file path="backend/package.json">
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "exceljs": "^4.4.0",
+    "express": "^5.2.1",
+    "firebase-admin": "^14.2.0",
+    "mongoose": "^9.7.3",
+    "pg": "^8.23.1",
+    "sequelize": "^6.37.8",
+    "stripe": "^23.2.0"
+  }
+}
 </file>
 
 <file path="frontend/android/settings.gradle.kts">
@@ -22303,356 +24039,6 @@ flutter_launcher_icons:
   adaptive_icon_foreground: "assets/icon/icon.png"
 </file>
 
-<file path="backend/server.js">
-require("dotenv").config();
-
-const express = require("express");
-const cors = require("cors");
-const connectDB = require("./config/db");
-
-// ==========================================
-// RUTAS EXISTENTES
-// ==========================================
-
-const productosRoutes = require("./routes/productos.routes");
-const proveedoresRoutes = require("./routes/proveedores.routes");
-const usuariosRoutes = require("./routes/usuarios.routes");
-const ventasRoutes = require("./routes/sales.routes");
-const clienteRoutes = require("./routes/cliente.routes");
-const solicitudesRoutes = require("./routes/solicitudes.routes");
-const tiendaRoutes = require("./routes/tienda.routes");
-const postgresRoutes = require("./routes/postgres.routes");
-
-// ==========================================
-// MICROSERVICIO PYTHON / FASTAPI
-// ==========================================
-
-const fastapiRoutes = require("./routes/fastapi.routes");
-
-// Nueva busqueda inteligente SOA
-const busquedaSemanticaRoutes = require(
-  "./routes/busquedaSemanticaSOA.routes"
-);
-
-// ==========================================
-// RUTAS DEL CORTE POSTGRESQL
-// ==========================================
-
-const pgProductos = require(
-  "./routes/pgCorteProductos.routes"
-);
-
-const pgVentas = require(
-  "./routes/pgCorteVentas.routes"
-);
-
-const pgSolicitudes = require(
-  "./routes/pgCorteSolicitudes.routes"
-);
-
-const pgPublico = require(
-  "./routes/pgCortePublico.routes"
-);
-
-const pgBusqueda = require(
-  "./routes/pgCorteBusqueda.routes"
-);
-
-const pgReportes = require(
-  "./routes/pgCorteReportes.routes"
-);
-
-// ==========================================
-// CREAR SERVIDOR EXPRESS
-// ==========================================
-
-const app = express();
-
-// Configuracion general
-app.use(cors());
-app.use(express.json({ limit: "850kb" }));
-
-// ==========================================
-// CONTROL DEL CORTE POSTGRESQL
-// ==========================================
-
-const cortePG =
-  process.env.PG_CORTE_HABILITADO === "true";
-
-if (
-  cortePG &&
-  (
-    process.env.PG_OPERACIONES_HABILITADAS === "true" ||
-    process.env.PG_RESERVAS_HABILITADAS === "true"
-  )
-) {
-  throw new Error(
-    "En modo corte usa solamente " +
-    "PG_CORTE_HABILITADO=true. " +
-    "Desactiva las operaciones paralelas."
-  );
-}
-
-// ==========================================
-// CONEXION MONGODB ATLAS
-// ==========================================
-
-connectDB();
-
-// ==========================================
-// ESTADO GENERAL DEL BACKEND
-// ==========================================
-
-app.get("/", (req, res) => {
-  res.status(200).json({
-    status: "Online",
-    message: "Backend de servicios está corriendo con éxito",
-    timestamp: new Date(),
-    servicios: {
-      nodejs: "activo",
-      fastapi: process.env.FASTAPI_URL
-        ? "configurado"
-        : "sin configurar",
-      postgres: cortePG
-        ? "modo corte activado"
-        : "modo corte desactivado",
-    },
-  });
-});
-
-// ==========================================
-// POSTGRESQL / SUPABASE
-// ==========================================
-
-app.use("/api/postgres", postgresRoutes);
-
-app.use(
-  "/api/postgres/compat",
-  require("./routes/postgres.compat.routes")
-);
-
-// Operaciones PostgreSQL paralelas
-app.use(
-  "/api/postgres/operaciones",
-  require("./routes/postgres.operaciones.routes")
-);
-
-// Fiados y apartados PostgreSQL
-app.use(
-  "/api/postgres/reservas",
-  require("./routes/postgres.reservas.routes")
-);
-
-// ==========================================
-// COMUNICACION NODE.JS -> FASTAPI
-// ==========================================
-
-app.use("/api/fastapi", fastapiRoutes);
-app.use('/api/agente', require('./routes/agente.routes'));
-app.use('/api/openfoodfacts', require('./routes/openfoodfacts.routes'));
-
-
-// ==========================================
-// NUEVA BUSQUEDA INTELIGENTE SOA
-// ==========================================
-
-// Flutter: busqueda inteligente administrativa
-// POST /api/solicitudes/busqueda-personal
-
-app.use(
-  "/api/solicitudes",
-  busquedaSemanticaRoutes
-);
-
-// Flutter: chatbot de clientes
-// POST /cliente/chat
-
-app.use(
-  "/cliente",
-  busquedaSemanticaRoutes
-);
-
-// ==========================================
-// RUTAS DE CORTE POSTGRESQL
-// ==========================================
-
-if (cortePG) {
-
-  // Catalogo publico
-  app.use("/tienda", pgPublico);
-
-  // Catalogo autenticado para clientes
-  app.use("/cliente", (req, res, next) => {
-
-    if (
-      req.method === "GET" &&
-      (
-        req.path === "/catalogo" ||
-        req.path === "/categorias"
-      )
-    ) {
-
-      const middlewares = require(
-        "./middleware/permitirRoles"
-      )(
-        "Cliente",
-        "Administrador",
-        "Superadministrador",
-        "Vendedor",
-        "Empleado",
-        "Consultor"
-      );
-
-      return middlewares[0](req, res, () => {
-        middlewares[1](req, res, () => {
-          pgPublico(req, res, next);
-        });
-      });
-    }
-
-    next();
-  });
-
-  // Busqueda y solicitudes PostgreSQL
-  app.use("/api/solicitudes", pgBusqueda);
-
-  // Productos PostgreSQL
-  app.use("/api/products", pgProductos);
-  app.use("/productos", pgProductos);
-
-  // Ventas PostgreSQL
-  app.use("/api/ventas", pgVentas);
-
-  // Reportes PostgreSQL
-  app.use("/api/reportes", pgReportes);
-
-  // Fiados y apartados PostgreSQL
-  app.use("/api/solicitudes", pgSolicitudes);
-}
-
-// ==========================================
-// RUTAS DEL CLIENTE
-// ==========================================
-
-// Registro, perfil e historial existente
-app.use("/cliente", clienteRoutes);
-
-// ==========================================
-// SOLICITUDES
-// ==========================================
-
-if (!cortePG) {
-
-  app.use(
-    "/api/solicitudes",
-    solicitudesRoutes
-  );
-
-} else {
-
-  app.use("/api/solicitudes", (req, res, next) => {
-
-    if (req.path === "/chat-historial") {
-      return solicitudesRoutes(req, res, next);
-    }
-
-    return res.status(405).json({
-      error:
-        "Operacion heredada deshabilitada " +
-        "durante el corte PostgreSQL.",
-    });
-  });
-}
-
-// ==========================================
-// TIENDA Y PRODUCTOS MONGODB
-// ==========================================
-
-if (!cortePG) {
-
-  app.use("/tienda", tiendaRoutes);
-
-  app.use(
-    "/api/products",
-    productosRoutes
-  );
-
-  app.use(
-    "/productos",
-    productosRoutes
-  );
-}
-
-// ==========================================
-// PROVEEDORES Y USUARIOS
-// ==========================================
-
-app.use(
-  "/proveedores",
-  proveedoresRoutes
-);
-
-app.use(
-  "/usuarios",
-  usuariosRoutes
-);
-
-// ==========================================
-// VENTAS Y REPORTES MONGODB
-// ==========================================
-
-if (!cortePG) {
-
-  app.use(
-    "/api/ventas",
-    ventasRoutes
-  );
-
-  app.use(
-    "/api/reportes",
-    require("./routes/reportes.routes")
-  );
-}
-
-// ==========================================
-// INICIAR SERVIDOR
-// ==========================================
-
-const PORT = process.env.PORT || 3000;
-
-app.listen(PORT, () => {
-
-  console.log(
-    "================================================="
-  );
-
-  console.log(
-    `Servidor API REST activo en el puerto: ${PORT}`
-  );
-
-  console.log(
-    `Modo PostgreSQL: ${
-      cortePG ? "ACTIVADO" : "DESACTIVADO"
-    }`
-  );
-
-  console.log(
-    "Busqueda inteligente SOA: REGISTRADA"
-  );
-
-  console.log(
-    `FastAPI URL: ${
-      process.env.FASTAPI_URL ||
-      "http://127.0.0.1:8000"
-    }`
-  );
-
-  console.log(
-    "================================================="
-  );
-});
-</file>
-
 <file path="frontend/lib/main.dart">
 import 'services/avisos_temporales.dart';
 import 'dart:convert';
@@ -23561,6 +24947,365 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     );
   }
 }
+</file>
+
+<file path="backend/server.js">
+require("dotenv").config();
+
+const express = require("express");
+const cors = require("cors");
+const connectDB = require("./config/db");
+
+// ==========================================
+// RUTAS EXISTENTES
+// ==========================================
+
+const productosRoutes = require("./routes/productos.routes");
+const proveedoresRoutes = require("./routes/proveedores.routes");
+const usuariosRoutes = require("./routes/usuarios.routes");
+const ventasRoutes = require("./routes/sales.routes");
+const clienteRoutes = require("./routes/cliente.routes");
+const solicitudesRoutes = require("./routes/solicitudes.routes");
+const tiendaRoutes = require("./routes/tienda.routes");
+const postgresRoutes = require("./routes/postgres.routes");
+
+// ==========================================
+// MICROSERVICIO PYTHON / FASTAPI
+// ==========================================
+
+const fastapiRoutes = require("./routes/fastapi.routes");
+const pagosRoutes = require("./routes/pagos.routes");
+
+// Nueva busqueda inteligente SOA
+const busquedaSemanticaRoutes = require(
+  "./routes/busquedaSemanticaSOA.routes"
+);
+
+// ==========================================
+// RUTAS DEL CORTE POSTGRESQL
+// ==========================================
+
+const pgProductos = require(
+  "./routes/pgCorteProductos.routes"
+);
+
+const pgVentas = require(
+  "./routes/pgCorteVentas.routes"
+);
+
+const pgSolicitudes = require(
+  "./routes/pgCorteSolicitudes.routes"
+);
+
+const pgPublico = require(
+  "./routes/pgCortePublico.routes"
+);
+
+const pgBusqueda = require(
+  "./routes/pgCorteBusqueda.routes"
+);
+
+const pgReportes = require(
+  "./routes/pgCorteReportes.routes"
+);
+
+// ==========================================
+// CREAR SERVIDOR EXPRESS
+// ==========================================
+
+const app = express();
+
+// Configuracion general
+app.use(cors());
+// Stripe necesita el cuerpo CRUDO para verificar la firma: va ANTES de express.json
+app.post("/api/pagos/webhook", express.raw({ type: "application/json" }), pagosRoutes.webhook);
+app.use(express.json({ limit: "850kb" }));
+
+// ==========================================
+// CONTROL DEL CORTE POSTGRESQL
+// ==========================================
+
+const cortePG =
+  process.env.PG_CORTE_HABILITADO === "true";
+
+if (
+  cortePG &&
+  (
+    process.env.PG_OPERACIONES_HABILITADAS === "true" ||
+    process.env.PG_RESERVAS_HABILITADAS === "true"
+  )
+) {
+  throw new Error(
+    "En modo corte usa solamente " +
+    "PG_CORTE_HABILITADO=true. " +
+    "Desactiva las operaciones paralelas."
+  );
+}
+
+// ==========================================
+// CONEXION MONGODB ATLAS
+// ==========================================
+
+connectDB();
+
+// ==========================================
+// ESTADO GENERAL DEL BACKEND
+// ==========================================
+
+app.get("/", (req, res) => {
+  res.status(200).json({
+    status: "Online",
+    message: "Backend de servicios está corriendo con éxito",
+    timestamp: new Date(),
+    servicios: {
+      nodejs: "activo",
+      fastapi: process.env.FASTAPI_URL
+        ? "configurado"
+        : "sin configurar",
+      postgres: cortePG
+        ? "modo corte activado"
+        : "modo corte desactivado",
+    },
+  });
+});
+
+// ==========================================
+// POSTGRESQL / SUPABASE
+// ==========================================
+
+app.use("/api/postgres", postgresRoutes);
+
+app.use(
+  "/api/postgres/compat",
+  require("./routes/postgres.compat.routes")
+);
+
+// Operaciones PostgreSQL paralelas
+app.use(
+  "/api/postgres/operaciones",
+  require("./routes/postgres.operaciones.routes")
+);
+
+// Fiados y apartados PostgreSQL
+app.use(
+  "/api/postgres/reservas",
+  require("./routes/postgres.reservas.routes")
+);
+
+// ==========================================
+// COMUNICACION NODE.JS -> FASTAPI
+// ==========================================
+
+app.use("/api/fastapi", fastapiRoutes);
+app.use('/api/agente', require('./routes/agente.routes'));
+app.use('/api/pagos', pagosRoutes.router);
+app.use('/api/openfoodfacts', require('./routes/openfoodfacts.routes'));
+
+
+// ==========================================
+// NUEVA BUSQUEDA INTELIGENTE SOA
+// ==========================================
+
+// Flutter: busqueda inteligente administrativa
+// POST /api/solicitudes/busqueda-personal
+
+app.use(
+  "/api/solicitudes",
+  busquedaSemanticaRoutes
+);
+
+// Flutter: chatbot de clientes
+// POST /cliente/chat
+
+app.use(
+  "/cliente",
+  busquedaSemanticaRoutes
+);
+
+// ==========================================
+// RUTAS DE CORTE POSTGRESQL
+// ==========================================
+
+if (cortePG) {
+
+  // Catalogo publico
+  app.use("/tienda", pgPublico);
+
+  // Catalogo autenticado para clientes
+  app.use("/cliente", (req, res, next) => {
+
+    if (
+      req.method === "GET" &&
+      (
+        req.path === "/catalogo" ||
+        req.path === "/categorias"
+      )
+    ) {
+
+      const middlewares = require(
+        "./middleware/permitirRoles"
+      )(
+        "Cliente",
+        "Administrador",
+        "Superadministrador",
+        "Vendedor",
+        "Empleado",
+        "Consultor"
+      );
+
+      return middlewares[0](req, res, () => {
+        middlewares[1](req, res, () => {
+          pgPublico(req, res, next);
+        });
+      });
+    }
+
+    next();
+  });
+
+  // Busqueda y solicitudes PostgreSQL
+  app.use("/api/solicitudes", pgBusqueda);
+
+  // Productos PostgreSQL
+  app.use("/api/products", pgProductos);
+  app.use("/productos", pgProductos);
+
+  // Ventas PostgreSQL
+  app.use("/api/ventas", pgVentas);
+
+  // Reportes PostgreSQL
+  app.use("/api/reportes", pgReportes);
+
+  // Fiados y apartados PostgreSQL
+  app.use("/api/solicitudes", pgSolicitudes);
+}
+
+// ==========================================
+// RUTAS DEL CLIENTE
+// ==========================================
+
+// Registro, perfil e historial existente
+app.use("/cliente", clienteRoutes);
+
+// ==========================================
+// SOLICITUDES
+// ==========================================
+
+if (!cortePG) {
+
+  app.use(
+    "/api/solicitudes",
+    solicitudesRoutes
+  );
+
+} else {
+
+  app.use("/api/solicitudes", (req, res, next) => {
+
+    if (req.path === "/chat-historial") {
+      return solicitudesRoutes(req, res, next);
+    }
+
+    return res.status(405).json({
+      error:
+        "Operacion heredada deshabilitada " +
+        "durante el corte PostgreSQL.",
+    });
+  });
+}
+
+// ==========================================
+// TIENDA Y PRODUCTOS MONGODB
+// ==========================================
+
+if (!cortePG) {
+
+  app.use("/tienda", tiendaRoutes);
+
+  app.use(
+    "/api/products",
+    productosRoutes
+  );
+
+  app.use(
+    "/productos",
+    productosRoutes
+  );
+}
+
+// ==========================================
+// PROVEEDORES Y USUARIOS
+// ==========================================
+
+app.use(
+  "/proveedores",
+  proveedoresRoutes
+);
+
+app.use(
+  "/usuarios",
+  usuariosRoutes
+);
+
+// ==========================================
+// VENTAS Y REPORTES MONGODB
+// ==========================================
+
+if (!cortePG) {
+
+  app.use(
+    "/api/ventas",
+    ventasRoutes
+  );
+
+  app.use(
+    "/api/reportes",
+    require("./routes/reportes.routes")
+  );
+}
+
+// ==========================================
+// INICIAR SERVIDOR
+// ==========================================
+
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, (err) => {
+  if (err) {
+    console.error(`No se pudo iniciar en el puerto ${PORT}: ${err.message}`);
+    process.exit(1);
+  }
+
+
+  console.log(
+    "================================================="
+  );
+
+  console.log(
+    `Servidor API REST activo en el puerto: ${PORT}`
+  );
+
+  console.log(
+    `Modo PostgreSQL: ${
+      cortePG ? "ACTIVADO" : "DESACTIVADO"
+    }`
+  );
+
+  console.log(
+    "Busqueda inteligente SOA: REGISTRADA"
+  );
+
+  console.log(
+    `FastAPI URL: ${
+      process.env.FASTAPI_URL ||
+      "http://127.0.0.1:8000"
+    }`
+  );
+
+  console.log(
+    "================================================="
+  );
+});
 </file>
 
 <file path="frontend/lib/services/api_service.dart">

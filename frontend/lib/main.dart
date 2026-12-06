@@ -124,15 +124,19 @@ class _InicioConSesionState extends State<_InicioConSesion> {
       if(auth.currentUser==null){if(mounted)setState(()=>destino=const TiendaPublicaScreen());return;}
       final perfil=await ApiService().obtenerMiPerfil();
       final rol=perfil['role_id'] is Map ? '${perfil['role_id']['name']??''}' : '';
-      if(mounted)setState(()=>destino=rol.toLowerCase()=='cliente'?const ClienteScreen():
+      if(mounted) {
+        setState(()=>destino=rol.toLowerCase()=='cliente'?const ClienteScreen():
         rol.isNotEmpty?MainMenuScreen(rol:rol):const TiendaPublicaScreen());
+      }
     } catch (_) {
-      if(mounted)setState(()=>destino=FirebaseAuth.instance.currentUser==null?const TiendaPublicaScreen():Scaffold(
+      if(mounted) {
+        setState(()=>destino=FirebaseAuth.instance.currentUser==null?const TiendaPublicaScreen():Scaffold(
         appBar:AppBar(title:const Text('Reanudando sesión')),
         body:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
           const Text('Tu cuenta sigue iniciada, pero no se pudo consultar el perfil en el servidor.'),
           FilledButton(onPressed:(){setState(()=>destino=null);_cargarSesion();},child:const Text('Reintentar')),
         ]))));
+      }
     }
   }
   @override Widget build(BuildContext context)=>destino??const Scaffold(body:Center(child:CircularProgressIndicator()));
@@ -368,7 +372,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             borderRadius: BorderRadius.circular(8),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.08),
+                color: Colors.black.withValues(alpha: 0.08),
                 blurRadius: 6,
               ),
             ],
@@ -648,10 +652,12 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
         IconButton(tooltip:'Vista cuadrícula',onPressed:()=>setState(()=>_cuadriculaHome=true),icon:Icon(Icons.grid_view,color:_cuadriculaHome?MyApp.buttonColor:MyApp.headingColor)),
       ]),
       LayoutBuilder(builder:(context,c){
-        if(!_cuadriculaHome)return Column(children:_productosHome.take(20).map((p)=>Card(color:MyApp.containerColor,child:ListTile(
+        if(!_cuadriculaHome) {
+          return Column(children:_productosHome.take(20).map((p)=>Card(color:MyApp.containerColor,child:ListTile(
           leading:SizedBox(width:58,child:_fotoHome(p)),title:Text(textoLegible(p['name'])),subtitle:Text('Marca: ${textoLegible(p['brand'])} · Categoría: ${textoLegible(p['categoria'])} · \$${p['sale_price']}'),
           trailing:_puedeVender?IconButton(onPressed:()=>_productoAVenta(p),tooltip:'Añadir a venta',icon:const Icon(Icons.add_shopping_cart,color:MyApp.buttonColor)):null,
           onTap:()=>_detalleHome(p)))).toList());
+        }
         final cols=((c.maxWidth+10)/280).floor().clamp(1,4).toInt();
         final ancho=(c.maxWidth-(cols-1)*10)/cols;
         return Wrap(spacing:10,runSpacing:10,children:_productosHome.take(20).map((p)=>_tarjetaHome(p,ancho)).toList());

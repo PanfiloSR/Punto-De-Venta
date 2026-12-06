@@ -60,8 +60,9 @@ class _AgenteInternoScreenState extends State<AgenteInternoScreen> {
     });
     try {
       final token = await usuario.getIdToken();
-      if (token == null)
+      if (token == null) {
         throw StateError('No se pudo obtener el token de sesión.');
+      }
       final respuesta = await _dio.post<Map<String, dynamic>>(
         '$_baseUrl/api/agente',
         data: {'pregunta': texto},
@@ -71,35 +72,42 @@ class _AgenteInternoScreenState extends State<AgenteInternoScreen> {
       final textoRespuesta =
           (datos['respuesta'] ?? 'El agente no devolvió una respuesta.')
               .toString();
-      if (mounted)
+      if (mounted) {
         setState(() => _mensajes.add((usuario: false, texto: textoRespuesta)));
+      }
     } on DioException catch (e) {
       final contenido = e.response?.data;
       String detalle =
           'No se pudo consultar al agente. Revisa Node.js y FastAPI.';
-      if (contenido is Map)
+      if (contenido is Map) {
         detalle =
             (contenido['error'] ?? contenido['detail'] ?? detalle).toString();
-      if (e.response?.statusCode == 401)
+      }
+      if (e.response?.statusCode == 401) {
         detalle = 'Tu sesión no es válida. Vuelve a iniciar sesión.';
-      if (e.response?.statusCode == 403)
+      }
+      if (e.response?.statusCode == 403) {
         detalle = 'Tu rol no tiene acceso a este agente.';
-      if (mounted)
+      }
+      if (mounted) {
         setState(() => _mensajes.add((usuario: false, texto: detalle)));
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _mensajes.add((
               usuario: false,
               texto: 'Ocurrió un error al consultar el agente.'
             )));
+      }
     } finally {
       if (mounted) {
         setState(() => _enviando = false);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_scroll.hasClients)
+          if (_scroll.hasClients) {
             _scroll.animateTo(_scroll.position.maxScrollExtent,
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeOut);
+          }
         });
       }
     }

@@ -532,14 +532,18 @@ class _ProductosScreenState extends State<ProductosScreen> {
                                   if (elegido == null) return;
                                   final bytes = elegido.files.single.bytes;
                                   if (bytes == null || bytes.length > 8 * 1024 * 1024) {
-                                    if (dialogContext.mounted) setDialogState(() =>
+                                    if (dialogContext.mounted) {
+                                      setDialogState(() =>
                                       errorDialogMensaje = 'Selecciona una imagen de hasta 8 MB.');
+                                    }
                                     return;
                                   }
                                   final original = img.decodeImage(bytes);
                                   if (original == null) {
-                                    if (dialogContext.mounted) setDialogState(() =>
+                                    if (dialogContext.mounted) {
+                                      setDialogState(() =>
                                       errorDialogMensaje = 'No se pudo leer la foto. Prueba con JPG o PNG.');
+                                    }
                                     return;
                                   }
                                   final ancho = original.width > 640 ? 640 : original.width;
@@ -560,8 +564,10 @@ class _ProductosScreenState extends State<ProductosScreen> {
                                     errorDialogMensaje = null;
                                   });
                                 } catch (e) {
-                                  if (dialogContext.mounted) setDialogState(() =>
+                                  if (dialogContext.mounted) {
+                                    setDialogState(() =>
                                     errorDialogMensaje = 'No se pudo seleccionar la fotografía: $e');
+                                  }
                                 }
                               },
                             ),
@@ -1217,7 +1223,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: color.withOpacity(0.12),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(15),
         child: InkWell(
           onTap: onPressed,
@@ -1244,7 +1250,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
             content: Text(
               'Producto eliminado del inventario',
             ),
@@ -1255,7 +1261,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
             content: Text(
               'Error al eliminar en el backend (revisa la consola de Flutter)',
             ),
@@ -1405,8 +1411,8 @@ class _ProductosScreenState extends State<ProductosScreen> {
                                 : null,
                         boxShadow: [
                           BoxShadow(
-                            color: headingColor.withOpacity(
-                              0.035,
+                            color: headingColor.withValues(
+                              alpha: 0.035,
                             ),
                             blurRadius: 14,
                             offset: const Offset(0, 6),

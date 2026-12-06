@@ -102,7 +102,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
           content: Text(
             'Inicio de sesión exitoso.',
           ),
@@ -320,7 +320,7 @@ class _LoginScreenState extends State<LoginScreen> {
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
           BoxShadow(
-            color: headingColor.withOpacity(0.06),
+            color: headingColor.withValues(alpha: 0.06),
             blurRadius: 24,
             offset: const Offset(0, 12),
           ),
@@ -460,7 +460,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: buttonColor,
                   foregroundColor: Colors.white,
-                  disabledBackgroundColor: buttonColor.withOpacity(0.45),
+                  disabledBackgroundColor: buttonColor.withValues(alpha: 0.45),
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),

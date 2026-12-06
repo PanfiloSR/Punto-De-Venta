@@ -94,7 +94,7 @@ class _EdicionRapidaScreenState extends State<EdicionRapidaScreen> {
     if (_cargandoProductos) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
           content: Text('⏳ Aún se están cargando los productos.'),
           backgroundColor: Colors.orange,
           behavior: SnackBarBehavior.floating,

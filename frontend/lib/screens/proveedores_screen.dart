@@ -247,7 +247,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                     if (nombre.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
                           content: Text(
                             'El nombre de la empresa es obligatorio',
                           ),
@@ -259,7 +259,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                     if (telefono.isEmpty && email.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
                           content: Text(
                             'Ingresa al menos un teléfono '
                             '(10 dígitos) o correo.',
@@ -273,7 +273,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                     if (telefono.isNotEmpty && telefono.length < 10) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
                           content: Text(
                             'El teléfono debe tener '
                             '10 dígitos exactos.',
@@ -318,7 +318,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                       } else {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
                             content: Text(
                               'Error al guardar en el backend (revisa la consola de Flutter)',
                             ),
@@ -410,7 +410,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
             content: Text('Proveedor eliminado'),
           ),
         );
@@ -419,7 +419,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
             content: Text('Error al eliminar en el backend'),
           ),
         );
@@ -540,7 +540,7 @@ class _ProveedoresScreenState extends State<ProveedoresScreen> {
                         borderRadius: BorderRadius.circular(22),
                         boxShadow: [
                           BoxShadow(
-                            color: headingColor.withOpacity(0.035),
+                            color: headingColor.withValues(alpha: 0.035),
                             blurRadius: 14,
                             offset: const Offset(0, 6),
                           ),

@@ -36,10 +36,12 @@ class _CatalogoPostgresScreenState extends State<CatalogoPostgresScreen> {
       final r = await Dio().get('$_baseUrl/api/postgres/catalogo',
         queryParameters: {'q': _buscar.text.trim()},
         options: Options(headers: {'Authorization': 'Bearer $token'}));
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         _productos = (r.data['productos'] as List)
           .map((x) => Map<String, dynamic>.from(x as Map)).toList();
       });
+      }
     } catch (e) {
       if (mounted) setState(() { _error = 'No se pudo cargar el catalogo: $e'; });
     } finally {

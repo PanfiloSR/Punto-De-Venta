@@ -6,7 +6,9 @@ String textoLegible(dynamic valor) {
   var texto = (valor ?? '').toString();
   for (var i = 0; i < 2; i++) {
     if (!texto.contains('Ã') && !texto.contains('Â') &&
-        !texto.contains('â€')) break;
+        !texto.contains('â€')) {
+      break;
+    }
     try {
       final corregido = utf8.decode(latin1.encode(texto));
       if (corregido == texto || corregido.contains('�')) break;

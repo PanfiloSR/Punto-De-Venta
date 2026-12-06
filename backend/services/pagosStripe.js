@@ -46,14 +46,8 @@ function crearServicio({ pool, A, obtenerStripe, env = process.env }) {
     return Math.round(total * 100);
   }
 
-  // 3) Crea la sesión de pago (o reutiliza la que ya está abierta para el mismo carrito).
-  async function crearSesion({ uid, requestId, items }) {
-    const reqId = String(requestId || '').trim().slice(0, 120);
-    if (!reqId) A.fail(400, 'Falta request_id.');
-    const centavos = await calcularTotalCentavos(items);
-    if (centavos < minCentavos()) {
-      A.fail(400, `Stripe requiere un cobro mínimo de $${(minCentavos() / 100).toFixed(2)} MXN.`);
-    }
+  // 3) Abre (o reutiliza) la sesión de pago de Stripe para un cobro identificado por reqId.
+  async function abrirSesion({ uid, reqId, centavos, nombre }) {
     const stripe = obtenerStripe();
     const monto = centavos / 100;
 
@@ -70,7 +64,7 @@ function crearServicio({ pool, A, obtenerStripe, env = process.env }) {
 
     const sesion = await stripe.checkout.sessions.create({
       mode: 'payment',
-      line_items: [{ quantity: 1, price_data: { currency: 'mxn', unit_amount: centavos, product_data: { name: 'Compra en tienda' } } }],
+      line_items: [{ quantity: 1, price_data: { currency: 'mxn', unit_amount: centavos, product_data: { name: nombre } } }],
       client_reference_id: reqId,
       metadata: { request_id: reqId, uid },
       expires_at: Math.floor(Date.now() / 1000) + 30 * 60, // 30 min
@@ -81,6 +75,41 @@ function crearServicio({ pool, A, obtenerStripe, env = process.env }) {
       'INSERT INTO pagos_stripe(session_id,request_id,usuario_firebase,monto_centavos) VALUES($1,$2,$3,$4)',
       [sesion.id, reqId, uid, centavos]);
     return { session_id: sesion.id, estado: 'pendiente', url: sesion.url, monto };
+  }
+
+  // 3a) Cobro de una venta en caja (carrito): el total se recalcula en el servidor.
+  async function crearSesion({ uid, requestId, items }) {
+    const reqId = String(requestId || '').trim().slice(0, 120);
+    if (!reqId) A.fail(400, 'Falta request_id.');
+    const centavos = await calcularTotalCentavos(items);
+    if (centavos < minCentavos()) {
+      A.fail(400, `Stripe requiere un cobro mínimo de $${(minCentavos() / 100).toFixed(2)} MXN.`);
+    }
+    return abrirSesion({ uid, reqId, centavos, nombre: 'Compra en tienda' });
+  }
+
+  // 3b) Pago en línea de un APARTADO. Solo el dueño, solo si la tienda ya lo preparó.
+  //     El monto es el total guardado en la reserva (nunca lo manda el cliente).
+  async function crearSesionApartado({ uid, reservaId }) {
+    const id = Number(reservaId);
+    if (!Number.isSafeInteger(id) || id < 1) A.fail(400, 'Identificador de apartado inválido.');
+    const r = await pool.query('SELECT id,tipo,estatus,cliente_uid,total FROM reservas_pg WHERE id=$1', [id]);
+    if (!r.rowCount || r.rows[0].cliente_uid !== uid) A.fail(404, 'Apartado no encontrado.'); // no revela si existe
+    const s = r.rows[0];
+    if (s.tipo !== 'Apartado') A.fail(400, 'Solo los apartados se pagan en línea.');
+    if (s.estatus === 'Pendiente') A.fail(409, 'Tu apartado aún no ha sido preparado por la tienda. Podrás pagarlo cuando esté listo.');
+    if (s.estatus !== 'Preparado') A.fail(409, 'Este apartado ya no se puede pagar en línea.');
+    const reqId = `RESERVA:${id}`;
+    const centavos = Math.round(Number(s.total) * 100);
+
+    // Si ya está pagado no se crea otra sesión (evita cobrar dos veces).
+    const pagada = await pool.query(`SELECT session_id FROM pagos_stripe WHERE request_id=$1 AND estado='pagado' LIMIT 1`, [reqId]);
+    if (pagada.rowCount) return { session_id: pagada.rows[0].session_id, estado: 'pagado', url: null, monto: centavos / 100 };
+
+    if (centavos < minCentavos()) {
+      A.fail(400, `Stripe requiere un cobro mínimo de $${(minCentavos() / 100).toFixed(2)} MXN.`);
+    }
+    return abrirSesion({ uid, reqId, centavos, nombre: `Apartado #${id}` });
   }
 
   // 4) Estado del pago. Si sigue pendiente, se le pregunta directamente a Stripe
@@ -114,6 +143,11 @@ function crearServicio({ pool, A, obtenerStripe, env = process.env }) {
             WHERE session_id=$1 AND monto_centavos=$3 AND estado='pendiente'`,
           [s.id, s.payment_intent || null, s.amount_total]);
       }
+    } else if (evento.type === 'charge.refunded') {
+      // Reembolso TOTAL hecho desde el panel de Stripe: libera el apartado para poder cancelarlo.
+      if (s.refunded === true && s.payment_intent) {
+        await pool.query(`UPDATE pagos_stripe SET estado='reembolsado',actualizado_en=NOW() WHERE payment_intent=$1 AND estado='pagado'`, [s.payment_intent]);
+      }
     } else if (evento.type === 'checkout.session.expired') {
       await pool.query(`UPDATE pagos_stripe SET estado='expirado',actualizado_en=NOW() WHERE session_id=$1 AND estado='pendiente'`, [s.id]);
     }
@@ -137,7 +171,7 @@ function crearServicio({ pool, A, obtenerStripe, env = process.env }) {
     }
   }
 
-  return { asegurarTabla, calcularTotalCentavos, crearSesion, consultarEstado, procesarEvento, webhook };
+  return { asegurarTabla, calcularTotalCentavos, crearSesion, crearSesionApartado, consultarEstado, procesarEvento, webhook };
 }
 
 module.exports = { crearServicio };
