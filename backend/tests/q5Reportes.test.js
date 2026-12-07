@@ -1,0 +1,14 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const {fechas,preparar}=require('../services/reporteVentas');
+const range=fechas({periodo:'mes',fecha:'2026-12-06'});
+const mongo=[{_id:'m1',request_id:'duplicada',user_id:'a',createdAt:'2026-12-06T12:00:00Z',estatus:'Pagado',total:10,items:[]},{_id:'m2',user_id:'b',createdAt:'2026-12-06T12:00:00Z',estatus:'Pagado',total:20,items:[{product_id:'m9',name:'Arroz',quantity:2,price:10,total:20}]},{_id:'m3',user_id:'a',createdAt:'2026-12-06T12:00:00Z',estatus:'Fiado',total:15,items:[{product_id:'m9',name:'Arroz',quantity:1,total:15}]}];
+const pg=[{id:1,request_id:'duplicada',usuario_firebase:'a',creado_en:'2026-12-06T12:00:00Z',estatus:'Pagado',total:10,items:[{id:'pg:9',nombre:'Arroz',cantidad:1,importe:10,costo:4}]}];
+const d=preparar({...range,mongo,pg,usuarios:new Map([['a','Ana'],['b','Beto']])});
+test('mes con fin exclusivo hora centro',()=>{assert.equal(range.inicio.toISOString(),'2026-12-01T06:00:00.000Z');assert.equal(range.fin.toISOString(),'2027-01-01T06:00:00.000Z');});
+test('semana empieza lunes',()=>assert.equal(fechas({periodo:'semana',fecha:'2026-12-06'}).inicio.toISOString(),'2026-11-30T06:00:00.000Z'));
+test('rechaza fecha inexistente',()=>assert.throws(()=>fechas({fecha:'2026-02-30'})));
+test('deduplica proyección y concilia importes',()=>{assert.equal(d.resumen.ventas,3);assert.equal(d.resumen.total_facturado,45);assert.equal(d.resumen.ingresos_cobrados,30);assert.equal(d.resumen.cobros_pendientes,15);});
+test('costo desconocido no se toma como cero',()=>{assert.equal(d.resumen.utilidad_bruta_estimada_cobrada,6);assert.equal(d.resumen.ventas_pagadas_sin_costo,1);assert.equal(d.registros.find(v=>v.id==='m2').utilidad_estimada,null);});
+test('agrupa usuario por UID y concilia totales',()=>{assert.equal(d.ventas_por_usuario[0].usuario,'Ana');assert.equal(d.ventas_por_usuario[0].facturado,25);assert.equal(d.ventas_por_usuario.reduce((s,u)=>s+u.facturado,0),45);});
+test('ranking distingue identidades y excluye pendientes',()=>{assert.deepEqual(d.mas_vendidos.map(p=>[p.id,p.cantidad]),[['m9',2],['pg:9',1]]);});
+test('sin ventas conserva ceros y listas vacías',()=>{const v=preparar(range);assert.equal(v.resumen.total_facturado,0);assert.equal(v.resumen.utilidad_bruta_estimada_cobrada,0);assert.deepEqual(v.registros,[]);});

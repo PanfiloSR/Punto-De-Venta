@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'utils/producto_identidad.dart';
 
 // Importación del servicio de agitación (Acelerómetro)
@@ -57,6 +58,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'POS Punto de Venta',
+      scrollBehavior: const AppScrollBehavior(),
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: backgroundColor,
@@ -113,6 +115,20 @@ class MyApp extends StatelessWidget {
 
 /// Recupera la sesión guardada por Firebase al recargar la aplicación.
 /// El rol SIEMPRE se consulta al backend; no se confía en una variable local.
+
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.unknown,
+  };
+}
+
 class _InicioConSesion extends StatefulWidget {
   const _InicioConSesion();
   @override State<_InicioConSesion> createState()=>_InicioConSesionState();
@@ -164,6 +180,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   List<Map<String,dynamic>> _masVendidosHome=[];
   int? _categoriaHome;
   bool _cuadriculaHome=true;
+  final ScrollController _masVendidosScroll = ScrollController();
   @override void didChangeDependencies(){super.didChangeDependencies();}
   int _consultaHome = 0;
   Future<void> _cargarHome() async {
@@ -201,6 +218,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   void dispose() {
     ShakeService.stopListening();
     _buscarHome.dispose();
+    _masVendidosScroll.dispose();
     super.dispose();
   }
 
@@ -697,7 +715,32 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       }),
       if(_masVendidosHome.isNotEmpty)...[
         const SizedBox(height:22),const Text('Más vendidos',style:TextStyle(color:MyApp.headingColor,fontWeight:FontWeight.bold,fontSize:20)),
-        const SizedBox(height:8),SizedBox(height:349,child:ListView(scrollDirection:Axis.horizontal,children:_masVendidosHome.map((p)=>_tarjetaHome(p,245)).toList())),
+        const SizedBox(height:6),const Text('Usa la rueda del mouse, arrastra o la barra inferior para recorrer.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+        const SizedBox(height:8),Scrollbar(
+          controller: _masVendidosScroll,
+          thumbVisibility: true,
+          interactive: true,
+          child: Listener(
+            onPointerSignal: (signal) {
+              if (signal is PointerScrollEvent && _masVendidosScroll.hasClients) {
+                final siguiente = (_masVendidosScroll.offset + signal.scrollDelta.dy)
+                    .clamp(0.0, _masVendidosScroll.position.maxScrollExtent).toDouble();
+                _masVendidosScroll.jumpTo(siguiente);
+              }
+            },
+            child: SizedBox(
+              height: 360,
+              child: ListView(
+                controller: _masVendidosScroll,
+                scrollDirection: Axis.horizontal,
+                children: _masVendidosHome.map((p)=>Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: _tarjetaHome(p,245),
+                )).toList(),
+              ),
+            ),
+          ),
+        ),
       ],
     ]);
   }

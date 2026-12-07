@@ -48,7 +48,8 @@ test('catálogo público no incluye costos ni proveedores',()=>{
 });
 test('las dos rutas de reportes aplican la misma política',()=>{
  for(const archivo of ['routes/pgCorteReportes.routes.js','routes/reportes.routes.js']){
-  const s=fs.readFileSync(path.join(root,archivo),'utf8');assert.match(s,/router\.use\([^\n]*'Administrador','Superadministrador','Consultor'/);
+  const s=fs.readFileSync(path.join(root,archivo),'utf8');assert.match(s,/require\('..\/services\/reportesRouter'\)/);
+  const shared=fs.readFileSync(path.join(root,'services/reportesRouter.js'),'utf8');assert.match(shared,/router\.use\([^\n]*'Administrador','Superadministrador','Consultor'/);
  }
 });
 test('proxy FastAPI exige autenticación para catálogo y total',()=>{
