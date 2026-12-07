@@ -63,6 +63,8 @@ const pgReportes = require(
 // ==========================================
 
 const app = express();
+app.set('trust proxy', 1);
+
 
 // Configuracion general
 app.use(cors());
@@ -147,6 +149,7 @@ app.use(
 
 app.use("/api/fastapi", fastapiRoutes);
 app.use('/api/agente', require('./routes/agente.routes'));
+app.use('/api/seguridad', require('./routes/seguridad.routes'));
 app.use('/api/pagos', pagosRoutes.router);
 app.use('/api/openfoodfacts', require('./routes/openfoodfacts.routes'));
 

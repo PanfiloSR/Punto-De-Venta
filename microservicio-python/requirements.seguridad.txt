@@ -1,0 +1,5 @@
+# Agregar estas líneas a microservicio-python/requirements.txt
+httpx>=0.27,<1
+geoip2>=4.8,<6
+tzdata            # necesario en Windows para zoneinfo
+pytest>=8,<9      # solo para correr las pruebas (idealmente en un requirements-dev.txt)

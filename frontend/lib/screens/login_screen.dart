@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-
+import 'dart:async';
 import '../main.dart';
 import 'cliente_screen.dart';
 import 'registro_cliente_screen.dart';
@@ -88,6 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       // El backend valida el JWT y obtiene el rol directamente desde MongoDB.
       final perfil = await ApiService().obtenerMiPerfil();
+      unawaited(ApiService().reportarLoginExitoso());
       final dynamic role = perfil['role_id'];
       final String rol = role is Map
           ? (role['name'] ?? '').toString()
@@ -117,6 +118,11 @@ class _LoginScreenState extends State<LoginScreen> {
         (Route<dynamic> route) => false,
       );
     } on FirebaseAuthException catch (error) {
+      // Solo credenciales rechazadas; errores de red o "demasiados intentos" no cuentan.
+      if (const {'invalid-credential', 'wrong-password', 'user-not-found'}
+          .contains(error.code)) {
+        unawaited(ApiService().reportarLoginFallido(_emailController.text.trim()));
+      }
       if (!mounted) {
         return;
       }
