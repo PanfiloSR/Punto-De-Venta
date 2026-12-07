@@ -47,9 +47,14 @@ function crearServicio({ pool, A, obtenerStripe, env = process.env }) {
   }
 
   // 3) Abre (o reutiliza) la sesión de pago de Stripe para un cobro identificado por reqId.
-  async function abrirSesion({ uid, reqId, centavos, nombre }) {
+  //    embebido=true  -> Embedded Checkout (formulario dentro de tu app; devuelve client_secret)
+  //    embebido=false -> Checkout alojado por Stripe (devuelve url)
+  async function abrirSesion({ uid, reqId, centavos, nombre, embebido = false }) {
     const stripe = obtenerStripe();
     const monto = centavos / 100;
+    const respuesta = (s, estado) => embebido
+      ? { session_id: s.id, estado, client_secret: s.client_secret, url: null, monto }
+      : { session_id: s.id, estado, url: s.url, monto };
 
     const prev = await pool.query(
       `SELECT session_id FROM pagos_stripe
@@ -59,22 +64,36 @@ function crearServicio({ pool, A, obtenerStripe, env = process.env }) {
     if (prev.rowCount) {
       const s = await stripe.checkout.sessions.retrieve(prev.rows[0].session_id);
       if (s.payment_status === 'paid') return { session_id: s.id, estado: 'pagado', url: null, monto };
-      if (s.status === 'open') return { session_id: s.id, estado: 'pendiente', url: s.url, monto };
+      // Se reutiliza solo si sirve para este modo (una sesión "alojada" no tiene client_secret).
+      if (s.status === 'open' && (!embebido || s.client_secret)) return respuesta(s, 'pendiente');
     }
 
-    const sesion = await stripe.checkout.sessions.create({
+    const base = {
       mode: 'payment',
       line_items: [{ quantity: 1, price_data: { currency: 'mxn', unit_amount: centavos, product_data: { name: nombre } } }],
       client_reference_id: reqId,
       metadata: { request_id: reqId, uid },
       expires_at: Math.floor(Date.now() / 1000) + 30 * 60, // 30 min
-      success_url: `${baseUrl()}/api/pagos/gracias`,
-      cancel_url: `${baseUrl()}/api/pagos/cancelado`,
-    });
+    };
+    let sesion;
+    if (embebido) {
+      const params = { ...base, return_url: `${baseUrl()}/api/pagos/gracias?session_id={CHECKOUT_SESSION_ID}` };
+      try {
+        sesion = await stripe.checkout.sessions.create({ ...params, ui_mode: 'embedded_page' });
+      } catch (e) {
+        // Versiones anteriores de la API llaman a este modo "embedded".
+        if (e && /ui_mode/i.test(String(e.message))) sesion = await stripe.checkout.sessions.create({ ...params, ui_mode: 'embedded' });
+        else throw e;
+      }
+    } else {
+      sesion = await stripe.checkout.sessions.create({
+        ...base, success_url: `${baseUrl()}/api/pagos/gracias`, cancel_url: `${baseUrl()}/api/pagos/cancelado`,
+      });
+    }
     await pool.query(
       'INSERT INTO pagos_stripe(session_id,request_id,usuario_firebase,monto_centavos) VALUES($1,$2,$3,$4)',
       [sesion.id, reqId, uid, centavos]);
-    return { session_id: sesion.id, estado: 'pendiente', url: sesion.url, monto };
+    return respuesta(sesion, 'pendiente');
   }
 
   // 3a) Cobro de una venta en caja (carrito): el total se recalcula en el servidor.
@@ -109,7 +128,7 @@ function crearServicio({ pool, A, obtenerStripe, env = process.env }) {
     if (centavos < minCentavos()) {
       A.fail(400, `Stripe requiere un cobro mínimo de $${(minCentavos() / 100).toFixed(2)} MXN.`);
     }
-    return abrirSesion({ uid, reqId, centavos, nombre: `Apartado #${id}` });
+    return abrirSesion({ uid, reqId, centavos, nombre: `Apartado #${id}`, embebido: true });
   }
 
   // 4) Estado del pago. Si sigue pendiente, se le pregunta directamente a Stripe

@@ -170,14 +170,48 @@ const APARTADO = { rowCount: 1, rows: [{ id: 5, tipo: 'Apartado', estatus: 'Prep
 const conApartado = (fila = {}) => ({ rowCount: 1, rows: [{ ...APARTADO.rows[0], ...fila }] });
 const stripeConCreate = (registro) => ({ checkout: { sessions: { create: async (a) => { registro.args = a; return { id: 'cs_test_ap', url: 'https://checkout.stripe.com/ap' }; } } } });
 
-test('apartado: crea la sesión con el total guardado en la reserva (98.88 => 9888 centavos)', async () => {
+test('apartado: crea una sesión EMBEBIDA con el total de la reserva (98.88 => 9888 centavos)', async () => {
   const reg = {}; const pool = crearPool([['FROM reservas_pg', APARTADO]]);
-  const s = crearServicio({ pool, A, obtenerStripe: () => stripeConCreate(reg), env });
+  const stripe = { checkout: { sessions: { create: async (a) => { reg.args = a; return { id: 'cs_test_ap', client_secret: 'cs_test_ap_secret_x' }; } } } };
+  const s = crearServicio({ pool, A, obtenerStripe: () => stripe, env });
   const r = await s.crearSesionApartado({ uid: 'c1', reservaId: '5' });
   assert.equal(reg.args.line_items[0].price_data.unit_amount, 9888);
   assert.equal(reg.args.client_reference_id, 'RESERVA:5');
-  assert.deepEqual(r, { session_id: 'cs_test_ap', estado: 'pendiente', url: 'https://checkout.stripe.com/ap', monto: 98.88 });
+  assert.equal(reg.args.ui_mode, 'embedded_page');
+  assert.equal(reg.args.return_url, 'http://localhost:3000/api/pagos/gracias?session_id={CHECKOUT_SESSION_ID}');
+  assert.equal(reg.args.success_url, undefined); // las sesiones embebidas usan return_url
+  assert.deepEqual(r, { session_id: 'cs_test_ap', estado: 'pendiente', client_secret: 'cs_test_ap_secret_x', url: null, monto: 98.88 });
   assert.ok(pool.llamadas.some((c) => c.sql.startsWith('INSERT INTO pagos_stripe') && c.params[1] === 'RESERVA:5' && c.params[3] === 9888));
+});
+
+test('apartado: si Stripe no reconoce embedded_page, reintenta con "embedded"', async () => {
+  const usados = [];
+  const stripe = { checkout: { sessions: { create: async (a) => {
+    usados.push(a.ui_mode);
+    if (a.ui_mode === 'embedded_page') throw Object.assign(new Error('Invalid value for ui_mode: embedded_page'), { type: 'StripeInvalidRequestError' });
+    return { id: 'cs_test_ap', client_secret: 'cs_test_ap_secret_x' };
+  } } } };
+  const r = await crearServicio({ pool: crearPool([['FROM reservas_pg', APARTADO]]), A, obtenerStripe: () => stripe, env }).crearSesionApartado({ uid: 'c1', reservaId: '5' });
+  assert.deepEqual(usados, ['embedded_page', 'embedded']);
+  assert.equal(r.client_secret, 'cs_test_ap_secret_x');
+});
+
+test('apartado: otros errores de Stripe NO se reintentan', async () => {
+  let llamadas = 0;
+  const stripe = { checkout: { sessions: { create: async () => { llamadas++; throw new Error('Stripe caído'); } } } };
+  await assert.rejects(crearServicio({ pool: crearPool([['FROM reservas_pg', APARTADO]]), A, obtenerStripe: () => stripe, env }).crearSesionApartado({ uid: 'c1', reservaId: '5' }), /Stripe caído/);
+  assert.equal(llamadas, 1);
+});
+
+test('apartado: reutiliza la sesión embebida abierta, pero ignora una "alojada" vieja (sin client_secret)', async () => {
+  let creadas = 0;
+  const mk = (sesion) => crearServicio({
+    pool: crearPool([['FROM reservas_pg', APARTADO], ["estado IN ('pendiente','pagado')", { rowCount: 1, rows: [{ session_id: 'cs_test_vieja' }] }]]), A,
+    obtenerStripe: () => ({ checkout: { sessions: { retrieve: async () => sesion, create: async () => { creadas++; return { id: 'cs_test_nueva', client_secret: 'cs_test_nueva_secret_y' }; } } } }), env });
+  const igual = await mk({ id: 'cs_test_vieja', status: 'open', payment_status: 'unpaid', client_secret: 'cs_test_vieja_secret_z' }).crearSesionApartado({ uid: 'c1', reservaId: '5' });
+  assert.equal(igual.session_id, 'cs_test_vieja'); assert.equal(creadas, 0);
+  const nueva = await mk({ id: 'cs_test_vieja', status: 'open', payment_status: 'unpaid', url: 'https://x' }).crearSesionApartado({ uid: 'c1', reservaId: '5' });
+  assert.equal(nueva.session_id, 'cs_test_nueva'); assert.equal(creadas, 1);
 });
 
 test('apartado: un cliente NO puede pagar el apartado de otro (404)', async () => {
@@ -228,4 +262,67 @@ test('reservasPagadas: devuelve los ids pagados; sin tabla o con error => vacío
   const origError = console.error; console.error = () => {};
   try { assert.equal((await reservasPagadas(roto, [5])).size, 0); } finally { console.error = origError; }
   assert.equal((await reservasPagadas(crearPool(), [])).size, 0);
+});
+
+// ---- Páginas del pago ----
+const paginas = require('../services/paginasPago');
+
+test('página embebida: usa la clave pública de prueba y el client_secret del hash', () => {
+  const html = paginas.embebida('pk_test_ABC123');
+  assert.match(html, /var pk = "pk_test_ABC123";/);
+  assert.match(html, /initEmbeddedCheckout/);
+  assert.match(html, /location\.hash/);
+  assert.ok(!html.includes('sk_'));
+});
+
+test('página embebida: rechaza claves que no sean pk_test_ (live, vacías o con código)', () => {
+  for (const mala of ['pk_live_ABC', '', undefined, 'sk_test_ABC', 'pk_test_a";alert(1);//']) {
+    assert.match(paginas.embebida(mala), /var pk = "";/);
+  }
+});
+
+// ---- La página embebida se EJECUTA de verdad (vm) con un Stripe falso ----
+const vm = require('node:vm');
+async function ejecutarPaginaEmbebida(hash, pk = 'pk_test_ABC123') {
+  const html = paginas.embebida(pk);
+  const codigo = html.split('<script>')[1].split('</script>')[0];
+  const registro = { montado: null, secreto: null, pkUsada: null };
+  const msg = { textContent: 'Cargando el pago...', removed: false, remove() { this.removed = true; } };
+  const contexto = {
+    location: { hash }, document: { getElementById: (id) => (id === 'msg' ? msg : {}) },
+    Stripe: (clave) => { registro.pkUsada = clave; return { initEmbeddedCheckout: async ({ fetchClientSecret }) => { registro.secreto = await fetchClientSecret(); return { mount: (sel) => { registro.montado = sel; } }; } }; },
+    decodeURIComponent, console,
+  };
+  vm.runInNewContext(codigo, contexto);
+  await new Promise((r) => setTimeout(r, 20));
+  return { ...registro, mensaje: msg.textContent, quitado: msg.removed };
+}
+
+test('página embebida (ejecutada): acepta secretos con "#", "%", "-" y los entrega a Stripe SIN alterarlos', async () => {
+  const secretos = [
+    'cs_test_a1B2c3D4e5F6_secret_fidkdWxOYHwnPyd1blpx',
+    'cs_test_a1B2c3D4e5F6#fidkdWxOYHwnPyd1blpxYHZxWjA0TWQ1PW5',
+    'cs_test_a1B2c3D4e5F6#fid-kdWx+OY/Hw=nPyd%7C1blpx',
+  ];
+  for (const sec of secretos) {
+    const r = await ejecutarPaginaEmbebida('#' + encodeURIComponent(sec)); // así lo manda Flutter
+    assert.equal(r.secreto, sec, 'el secreto debe llegar idéntico');
+    assert.equal(r.montado, '#checkout');
+    assert.equal(r.pkUsada, 'pk_test_ABC123');
+    assert.equal(r.quitado, true);
+  }
+});
+
+test('página embebida (ejecutada): rechaza lo que no es una sesión de prueba y explica qué recibió', async () => {
+  for (const hash of ['', '#', '#cs_live_abc', '#algo_raro', '#' + 'cs_test_' + 'x'.repeat(2100)]) {
+    const r = await ejecutarPaginaEmbebida(hash);
+    assert.equal(r.montado, null);
+    assert.match(r.mensaje, /No se pudo iniciar el pago \(código recibido: \d+ caracteres\)/);
+  }
+});
+
+test('página embebida (ejecutada): sin clave pública avisa que falta configurarla', async () => {
+  const r = await ejecutarPaginaEmbebida('#cs_test_abc', '');
+  assert.match(r.mensaje, /Falta configurar la clave pública/);
+  assert.equal(r.montado, null);
 });

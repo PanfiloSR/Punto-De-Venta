@@ -4,6 +4,7 @@ const A = require('../services/pgAdaptador');
 const permitirRoles = require('../middleware/permitirRoles');
 const { obtenerStripe } = require('../services/stripeCliente');
 const { crearServicio } = require('../services/pagosStripe');
+const paginas = require('../services/paginasPago');
 
 // Seguridad: jamás arrancar el servidor con una clave de producción.
 if ((process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live')) {
@@ -52,11 +53,9 @@ router.get('/estado/:sessionId', ...personalYCliente, async (req, res) => {
   } catch (e) { responderError(res, e); }
 });
 
-// Páginas simples a las que Stripe regresa al cliente (públicas, sin datos).
-const pagina = (titulo, texto) => `<!doctype html><html lang="es"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title>
-<body style="font-family:sans-serif;text-align:center;padding:48px"><h2>${titulo}</h2><p>${texto}</p></body></html>`;
-router.get('/gracias', (req, res) => res.type('html').send(pagina('Pago recibido', 'Ya puedes cerrar esta pestaña y volver al punto de venta.')));
-router.get('/cancelado', (req, res) => res.type('html').send(pagina('Pago cancelado', 'No se realizó ningún cobro. Cierra esta pestaña y vuelve al punto de venta.')));
+// Páginas públicas (sin datos sensibles). /embebido solo contiene la clave PÚBLICA de Stripe.
+router.get('/embebido', (req, res) => res.set('Cache-Control', 'no-store').type('html').send(paginas.embebida(process.env.STRIPE_PUBLISHABLE_KEY)));
+router.get('/gracias', (req, res) => res.type('html').send(paginas.pagina('Pago recibido', 'Ya puedes volver al punto de venta.')));
+router.get('/cancelado', (req, res) => res.type('html').send(paginas.pagina('Pago cancelado', 'No se realizó ningún cobro. Puedes intentarlo de nuevo desde el punto de venta.')));
 
 module.exports = { router, webhook: servicio.webhook };

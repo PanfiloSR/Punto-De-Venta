@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import '../services/cliente_service.dart';
 
 class MisMovimientosScreen extends StatefulWidget {
@@ -25,7 +26,7 @@ class _MisMovimientosScreenState extends State<MisMovimientosScreen> {
     if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(texto)));
   }
 
-  // 1) Pide a nuestro backend la sesión de pago, 2) abre la página de Stripe,
+  // 1) Pide a nuestro backend la sesión de pago, 2) muestra el formulario de Stripe en un diálogo,
   // 3) espera la confirmación, 4) recarga la lista.
   Future<void> _pagar(Map<String,dynamic> x) async {
     final id='${x['_pg_id']}';
@@ -33,13 +34,11 @@ class _MisMovimientosScreenState extends State<MisMovimientosScreen> {
     try{
       final r=await api.crearPagoApartado(id);
       if(r['estado']=='pagado'){await _cargar();_aviso('Este apartado ya estaba pagado.');return;}
-      final url=r['url']?.toString();
+      final secreto=r['client_secret']?.toString();
       final sid=r['session_id']?.toString();
-      if(url==null||sid==null)throw Exception('No se recibió la página de pago.');
-      final abierto=await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);
-      if(!abierto)throw Exception('No se pudo abrir la página de pago. Revisa que el navegador permita ventanas emergentes.');
+      if(secreto==null||sid==null)throw Exception('No se recibió el formulario de pago.');
       if(!mounted)return;
-      final pagado=await _esperarPago(sid);
+      final pagado=await _mostrarPago(secreto,sid,'${x['total']}');
       await _cargar();
       _aviso(pagado?'Pago recibido. Tu apartado quedó pagado.':'No se confirmó el pago. Si ya pagaste, toca actualizar en unos segundos.');
     }catch(e){
@@ -49,17 +48,31 @@ class _MisMovimientosScreenState extends State<MisMovimientosScreen> {
     }
   }
 
-  // Consulta el estado cada 3 s (máximo 10 min) mientras el cliente paga en la pestaña de Stripe.
-  Future<bool> _esperarPago(String sid) async {
+  // Diálogo que oscurece el fondo y muestra el formulario de Stripe. Consulta el estado
+  // cada 3 s (máximo 10 min) y se cierra solo cuando el pago se confirma.
+  Future<bool> _mostrarPago(String secreto,String sid,String total) async {
+    final controlador=WebViewController();
+    if(!kIsWeb)await controlador.setJavaScriptMode(JavaScriptMode.unrestricted); // en web no se admite
+    await controlador.loadRequest(Uri.parse(api.urlPagoEmbebido(secreto)));
+    if(!mounted)return false;
     bool cerrado=false;
-    showDialog<void>(context:context,barrierDismissible:false,builder:(ctx)=>AlertDialog(
-      title:const Text('Esperando tu pago'),
-      content:const Column(mainAxisSize:MainAxisSize.min,children:[
-        CircularProgressIndicator(),SizedBox(height:16),
-        Text('Completa el pago en la pestaña de Stripe. Esta ventana se cerrará sola al confirmarse.',textAlign:TextAlign.center),
-      ]),
-      actions:[TextButton(onPressed:(){cerrado=true;Navigator.of(ctx).pop();},child:const Text('Cerrar'))],
-    ));
+    final dialogo=showDialog<void>(
+      context:context,barrierDismissible:false,
+      builder:(ctx)=>Dialog(
+        insetPadding:const EdgeInsets.all(16),
+        child:ConstrainedBox(
+          constraints:const BoxConstraints(maxWidth:520,maxHeight:760),
+          child:Column(children:[
+            Padding(padding:const EdgeInsets.fromLTRB(20,8,8,0),child:Row(children:[
+              Expanded(child:Text('Pagar apartado · \$$total',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
+              IconButton(tooltip:'Cerrar',onPressed:(){cerrado=true;Navigator.of(ctx).pop();},icon:const Icon(Icons.close)),
+            ])),
+            const Divider(height:1),
+            Expanded(child:WebViewWidget(controller:controlador)),
+          ]),
+        ),
+      ),
+    );
     var pagado=false;
     for(var i=0;i<200&&!cerrado&&mounted;i++){
       await Future.delayed(const Duration(seconds:3));
@@ -70,7 +83,9 @@ class _MisMovimientosScreenState extends State<MisMovimientosScreen> {
         if(estado=='expirado')break;
       }catch(_){/* se reintenta en la siguiente vuelta */}
     }
-    if(mounted&&!cerrado)Navigator.of(context,rootNavigator:true).pop();
+    if(pagado)await Future.delayed(const Duration(seconds:2)); // deja ver "Pago recibido"
+    if(!cerrado&&mounted)Navigator.of(context,rootNavigator:true).pop();
+    await dialogo;
     return pagado;
   }
 
