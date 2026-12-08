@@ -253,7 +253,7 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
 
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
                         content: Text(
                           '¡Usuario actualizado!',
                         ),
@@ -262,7 +262,7 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
                         content: Text(
                           'Error al actualizar usuario',
                         ),
@@ -422,8 +422,8 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
                         borderRadius: BorderRadius.circular(22),
                         boxShadow: [
                           BoxShadow(
-                            color: headingColor.withOpacity(
-                              0.035,
+                            color: headingColor.withValues(
+                              alpha: 0.035,
                             ),
                             blurRadius: 14,
                             offset: const Offset(0, 6),

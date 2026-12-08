@@ -102,9 +102,11 @@ class _ReportesScreenState extends State<ReportesScreen> {
         bytes: bytes,
       );
       if (!mounted) return;
-      final mensaje = path == null
-          ? 'Exportación cancelada por el usuario.'
-          : 'Excel generado correctamente.';
+      final mensaje = kIsWeb
+          ? 'Excel generado; verifica la carpeta de descargas.'
+          : path == null
+              ? 'Exportación cancelada por el usuario.'
+              : 'Excel generado correctamente.';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
     } catch (e) {
       if (mounted) {
@@ -459,6 +461,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
     return Column(
       children: _ventas.take(12).map((v) {
         final fecha = DateTime.tryParse('${v['fecha'] ?? ''}');
+        final compacto = MediaQuery.sizeOf(context).width < 600;
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16),
@@ -494,6 +497,10 @@ class _ReportesScreenState extends State<ReportesScreen> {
                       '${v['cliente'] ?? 'Público General'} · ${v['origen'] ?? 'Venta directa'}',
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: azul),
                     ),
+                    if (compacto) ...[
+                      const SizedBox(height: 6),
+                      Text(currency.format(v['total'] ?? 0), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: azul)),
+                    ],
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 10,
@@ -511,11 +518,14 @@ class _ReportesScreenState extends State<ReportesScreen> {
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Text(
-                currency.format(v['total'] ?? 0),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: azul),
-              ),
+              if (!compacto) ...[
+                const SizedBox(width: 12),
+                Flexible(child: Text(
+                  currency.format(v['total'] ?? 0),
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: azul),
+                )),
+              ],
             ],
           ),
         );
@@ -527,7 +537,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999), border: Border.all(color: borde)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 15, color: Colors.black54), const SizedBox(width: 6), Text(text, style: const TextStyle(fontSize: 12))]),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 15, color: Colors.black54), const SizedBox(width: 6), Flexible(child: Text(text, style: const TextStyle(fontSize: 12), softWrap: true))]),
     );
   }
 

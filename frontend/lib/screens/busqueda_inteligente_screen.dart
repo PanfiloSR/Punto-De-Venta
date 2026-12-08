@@ -22,8 +22,10 @@ class _BusquedaInteligenteScreenState extends State<BusquedaInteligenteScreen> {
     setState((){buscando=true;error='';});
     try {
       final r=await api.busquedaPersonal(texto.text.trim());
-      if(mounted)setState((){respuesta='${r['respuesta']??''}';modo='${r['modo']??''}';
+      if(mounted) {
+        setState((){respuesta='${r['respuesta']??''}';modo='${r['modo']??''}';
         resultados=(r['resultados'] as List? ?? []).map((x)=>Map<String,dynamic>.from(x as Map)).toList();});
+      }
     }catch(e){if(mounted)setState(()=>error='$e');}
     finally{if(mounted)setState(()=>buscando=false);}
   }
@@ -39,7 +41,7 @@ class _BusquedaInteligenteScreenState extends State<BusquedaInteligenteScreen> {
     body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:980),child:ListView(padding:const EdgeInsets.all(22),children:[
       const Text('Busca por necesidad, presupuesto o significado. Disponible para Administrador y Vendedor.',style:TextStyle(color:Color(0xFF002254))),
       const SizedBox(height:12),TextField(controller:texto,maxLines:1,textInputAction:TextInputAction.search,onSubmitted:(_)=>buscar(),
-        decoration:InputDecoration(prefixIcon:IconButton(onPressed:buscar,tooltip:'Buscar por significado',icon:Icon(Icons.search)),hintText:'Ej. algo económico para preparar la cena',border:OutlineInputBorder())),
+        decoration:InputDecoration(prefixIcon:IconButton(onPressed:buscar,tooltip:'Buscar por significado',icon:const Icon(Icons.search)),hintText:'Ej. algo económico para preparar la cena',border:const OutlineInputBorder())),
       if(buscando)const LinearProgressIndicator(),
       if(error.isNotEmpty)Text(error,style:const TextStyle(color:Colors.red)),
       if(respuesta.isNotEmpty)...[const SizedBox(height:18),Text(respuesta,style:const TextStyle(fontSize:16)),

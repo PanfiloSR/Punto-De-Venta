@@ -44,6 +44,24 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
   Future<void> _registrarVenta(Map<String,dynamic> solicitud) async {
     final fiado='${solicitud['tipo']}'=='Fiado';
     final total=double.tryParse('${solicitud['total']}')??0;
+    if(solicitud['pagado_en_linea']==true&&!fiado){
+      final confirmar=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('Apartado pagado en línea'),
+        content:Text('${solicitud['client_name']} ya pagó \$${total.toStringAsFixed(2)} con tarjeta (Stripe). '
+          'No cobres de nuevo: confirma solo la entrega de los productos.'),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar entrega')),
+        ],
+      ));
+      if(confirmar!=true)return;
+      try{
+        await api.registrarEntrega('${solicitud['_id']}',metodo:'Tarjeta');
+        await _cargar();
+        _mensaje('Entrega registrada. El apartado ya estaba pagado en línea.');
+      }catch(e){_mensaje('$e');}
+      return;
+    }
     final efectivo=TextEditingController(text:total.toStringAsFixed(2));
     String metodo='Efectivo';
     final items=(solicitud['items'] as List? ?? []).map((x)=>Map<String,dynamic>.from(x as Map)).toList();
@@ -115,8 +133,10 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
             sb.writeln('TOTAL: \$${total.toStringAsFixed(2)}');
             sb.writeln(fiado?'COBRO PENDIENTE':'Recibido: \$${importe.toStringAsFixed(2)} | Cambio: \$${cambio.toStringAsFixed(2)}');
             await Clipboard.setData(ClipboardData(text:sb.toString()));
-            if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-      duration: const Duration(seconds: 3),content:Text('Ticket copiado.')));
+            if(ctx.mounted) {
+              ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+      duration: Duration(seconds: 3),content:Text('Ticket copiado.')));
+            }
           },icon:const Icon(Icons.copy),label:const Text('Copiar ticket')),
           FilledButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cerrar'))]));
     }catch(e){_mensaje('No se registró la venta: $e');}
@@ -235,8 +255,8 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
         final estado='${s['estatus']}',items=(s['items'] as List? ?? []);
         final total=double.tryParse('${s['total']}')??0;
         return Card(color:_fondo,margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Wrap(spacing:14,children:[Text('${s['tipo']} · $estado',style:const TextStyle(color:_azul,fontSize:19,fontWeight:FontWeight.bold)),Text('\$${total.toStringAsFixed(2)}',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))]),
-          const SizedBox(height:4),Text('${s['client_name']} · ${s['client_email']??''}'),
+          Wrap(spacing:14,children:[Text('${s['tipo']} · $estado',style:const TextStyle(color:_azul,fontSize:19,fontWeight:FontWeight.bold)),Text('\$${total.toStringAsFixed(2)}',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+            if(s['pagado_en_linea']==true)const Text('Pagado en línea ✓',style:TextStyle(color:Colors.green,fontWeight:FontWeight.bold))]),const SizedBox(height:4),Text('${s['client_name']} · ${s['client_email']??''}'),
           if(s['_legacy']==true)const Padding(padding:EdgeInsets.only(top:5),child:Text('Registro anterior: ya fue entregado y descontado. Solo falta cobrar.',style:TextStyle(fontSize:12,color:Colors.deepOrange))),
           const Divider(),...items.map((p)=>Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Text('${p['name']} × ${p['quantity']}'))),
           const SizedBox(height:10),Wrap(spacing:8,runSpacing:7,children:[

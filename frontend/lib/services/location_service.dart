@@ -68,10 +68,20 @@ class LocationService {
   static Future<void> guardarUbicacion(Map<String, dynamic> evidencia) async {
     await _dio.put('$_baseUrl/usuarios/geocerca', data: evidencia, options: await _options());
   }
+  static Future<bool> geocercaHabilitada() async {
+    final response = await _dio.get<Map<String,dynamic>>('$_baseUrl/usuarios/geocerca/estado', options: await _options());
+    final value = response.data?['habilitada'];
+    if (value is! bool) throw StateError('Estado de geocerca inválido.');
+    return value;
+  }
+  static Future<void> cambiarEstadoGeocerca(bool habilitada) async {
+    await _dio.put('$_baseUrl/usuarios/geocerca/estado', data: {'habilitada': habilitada}, options: await _options());
+  }
   static Future<LocationResult> verifyStoreLocation() async {
     try {
       final response = await _dio.get<Map<String,dynamic>>('$_baseUrl/usuarios/geocerca', options: await _options());
       final config = response.data;
+      if (config?['habilitada'] == false) return const LocationResult(isInside: true, distanceInMeters: 0, accuracy: 0, message: 'Comprobación GPS desactivada por el administrador.');
       final lat = config?['latitude'];
       final lon = config?['longitude'];
       if (lat is! num || lon is! num) return _error('El administrador debe configurar la ubicación de ventas.');

@@ -97,7 +97,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
           IgnorePointer(
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.20),
+                color: Colors.black.withValues(alpha: 0.20),
               ),
             ),
           ),
@@ -117,7 +117,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       vertical: 11,
                     ),
                     decoration: BoxDecoration(
-                      color: headingColor.withOpacity(0.90),
+                      color: headingColor.withValues(alpha: 0.90),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: const Row(
@@ -158,7 +158,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: buttonColor.withOpacity(0.25),
+                          color: buttonColor.withValues(alpha: 0.25),
                           blurRadius: 18,
                           spreadRadius: 2,
                         ),
@@ -177,7 +177,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                               borderRadius: BorderRadius.circular(999),
                               boxShadow: [
                                 BoxShadow(
-                                  color: buttonColor.withOpacity(0.65),
+                                  color: buttonColor.withValues(alpha: 0.65),
                                   blurRadius: 8,
                                 ),
                               ],
@@ -194,7 +194,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       vertical: 12,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.94),
+                      color: Colors.white.withValues(alpha: 0.94),
                       borderRadius: BorderRadius.circular(17),
                     ),
                     child: const Text(

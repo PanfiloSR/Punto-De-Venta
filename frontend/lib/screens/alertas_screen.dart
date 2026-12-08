@@ -180,7 +180,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: [
                     BoxShadow(
-                      color: headingColor.withOpacity(0.06),
+                      color: headingColor.withValues(alpha: 0.06),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -303,7 +303,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
             borderRadius: BorderRadius.circular(22),
             boxShadow: [
               BoxShadow(
-                color: headingColor.withOpacity(0.035),
+                color: headingColor.withValues(alpha: 0.035),
                 blurRadius: 14,
                 offset: const Offset(0, 6),
               ),
@@ -489,7 +489,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
             ),
             boxShadow: [
               BoxShadow(
-                color: headingColor.withOpacity(0.03),
+                color: headingColor.withValues(alpha: 0.03),
                 blurRadius: 14,
                 offset: const Offset(0, 6),
               ),
@@ -595,7 +595,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
               width: 76,
               height: 76,
               decoration: BoxDecoration(
-                color: color.withOpacity(0.12),
+                color: color.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               child: Icon(

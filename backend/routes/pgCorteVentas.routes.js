@@ -35,8 +35,22 @@ router.post('/',...personal,verificarGeocerca,async(req,res)=>{
  if(A.num(p.existencias)-A.num(p.reservado)+1e-8<q)A.fail(409,`Existencias insuficientes: ${p.nombre}`);
  const sub=Math.round(A.num(p.precio_venta)*q*100)/100;total+=sub;lines.push({p,q,sub});}
  total=Math.round(total*100)/100;
+  // --- Stripe: si la venta trae stripe_session_id, el pago debe estar confirmado ---
+ const stripeSid=String(req.body?.stripe_session_id||'').trim();
+ if(stripeSid){
+  if(pago!=='Tarjeta')A.fail(400,'El pago de Stripe solo aplica a Tarjeta.');
+  const sp=await db.query('SELECT * FROM pagos_stripe WHERE session_id=$1 FOR UPDATE',[stripeSid]);
+  if(!sp.rowCount)A.fail(404,'Pago de Stripe no encontrado.');
+  const f=sp.rows[0];
+  if(f.usuario_firebase!==req.user.uid)A.fail(403,'El pago pertenece a otro usuario.');
+  if(f.estado!=='pagado')A.fail(402,'El pago de Stripe aún no está confirmado.');
+  if(f.request_id!==requestId)A.fail(409,'El pago pertenece a otra venta.');
+  if(f.monto_centavos!==Math.round(total*100))A.fail(409,'El monto pagado no coincide con el total de la venta.');
+  if(f.venta_request_id&&f.venta_request_id!==requestId)A.fail(409,'Este pago ya se usó en otra venta.');
+ }
  const sale=await db.query(`INSERT INTO ventas_pg(request_id,usuario_firebase,cliente,origen,tipo_pago,estatus,total,pagado_en)VALUES($1,$2,$3,'Venta directa',$4,'Pagado',$5,NOW()) RETURNING *`,
  [requestId,req.user.uid,String(req.body?.cliente||'Público General').slice(0,150),pago,dinero(total)]);
+  if(stripeSid)await db.query('UPDATE pagos_stripe SET venta_request_id=$2,actualizado_en=NOW() WHERE session_id=$1',[stripeSid,requestId]);
  const detalle=[];
  for(const {p,q,sub} of lines){const ok=await db.query('UPDATE productos SET existencias=existencias-$1 WHERE id=$2 AND existencias-reservado>=$1 RETURNING id',[q,p.id]);if(!ok.rowCount)A.fail(409,'El inventario cambió durante la venta.');
  await db.query('INSERT INTO venta_detalles_pg(venta_id,producto_id,cantidad,precio_unitario,subtotal)VALUES($1,$2,$3,$4,$5)',[sale.rows[0].id,p.id,q,p.precio_venta,dinero(sub)]);

@@ -14,19 +14,36 @@ function crearServicio(Model, env = process.env) {
   return {
     async obtener() {
       const doc = await Model.findById(ID).lean();
-      if (doc) {
-        if (!coordenadasValidas(doc.latitude,doc.longitude)) throw new Error('Configuración GPS inválida');
-        return {latitude:doc.latitude,longitude:doc.longitude,radio:RADIO,actualizadoEn:doc.updatedAt};
+      if (doc?.habilitada === false) return {habilitada:false,latitude:doc.latitude,longitude:doc.longitude,radio:RADIO};
+      if (doc && coordenadasValidas(doc.latitude,doc.longitude)) {
+        return {habilitada:true,latitude:doc.latitude,longitude:doc.longitude,radio:RADIO,actualizadoEn:doc.updatedAt};
       }
       const lat=Number(env.STORE_LATITUDE), lon=Number(env.STORE_LONGITUDE);
       if (!env.STORE_LATITUDE?.trim() || !env.STORE_LONGITUDE?.trim() || !coordenadasValidas(lat,lon)) return null;
-      return {latitude:lat,longitude:lon,radio:RADIO};
+      return {habilitada:true,latitude:lat,longitude:lon,radio:RADIO};
+    },
+    async estado() {
+      const doc = await Model.findById(ID).lean();
+      return {habilitada: doc?.habilitada !== false};
+    },
+    async cambiarEstado(habilitada, uid) {
+      if (typeof habilitada !== 'boolean' || !uid) throw new Error('Estado inválido');
+      if (habilitada) {
+        const doc = await Model.findById(ID).lean();
+        const lat = Number(env.STORE_LATITUDE), lon = Number(env.STORE_LONGITUDE);
+        if (!coordenadasValidas(doc?.latitude,doc?.longitude) &&
+            !(env.STORE_LATITUDE?.trim() && env.STORE_LONGITUDE?.trim() && coordenadasValidas(lat,lon))) {
+          return null;
+        }
+      }
+      await Model.findOneAndUpdate({_id:ID}, {$set:{habilitada,actualizadoPor:uid}}, {upsert:true,new:true,runValidators:true});
+      return {habilitada};
     },
     async guardar(p, uid) {
       if (!evidenciaValida(p) || !uid) throw new Error('Ubicación inválida');
       // Un único documento compartido: no se almacena historial de movimientos.
       const doc = await Model.findOneAndUpdate({_id:ID}, {$set:{latitude:p.latitude,longitude:p.longitude,accuracy:p.accuracy,actualizadoPor:uid}}, {upsert:true,new:true,runValidators:true});
-      return {latitude:doc.latitude,longitude:doc.longitude,radio:RADIO,actualizadoEn:doc.updatedAt};
+      return {habilitada:doc.habilitada !== false,latitude:doc.latitude,longitude:doc.longitude,radio:RADIO,actualizadoEn:doc.updatedAt};
     },
   };
 }
@@ -37,6 +54,18 @@ function crearHandlers(svc) {
       try {
         const config=await svc.obtener();
         return config ? res.json(config) : res.status(404).json({error:'El administrador debe configurar la ubicación de ventas.'});
+      } catch(e) { return next(e); }
+    },
+    async estado(req,res,next) {
+      try { return res.json(await svc.estado()); } catch(e) { return next(e); }
+    },
+    async cambiarEstado(req,res,next) {
+      const rol=String(req.user?.perfil?.role_id?.name || '').trim().toLowerCase();
+      if (!['administrador','superadministrador'].includes(rol)) return res.status(403).json({error:'Solo un administrador puede cambiar la geocerca.'});
+      if (typeof req.body?.habilitada !== 'boolean') return res.status(400).json({error:'Estado inválido.'});
+      try {
+        const config = await svc.cambiarEstado(req.body.habilitada,req.user.uid);
+        return config ? res.json(config) : res.status(409).json({error:'Primero guarda la ubicación de ventas desde Android.'});
       } catch(e) { return next(e); }
     },
     async guardar(req,res,next) {

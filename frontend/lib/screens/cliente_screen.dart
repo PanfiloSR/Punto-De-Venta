@@ -45,10 +45,12 @@ class _ClienteScreenState extends State<ClienteScreen> {
     if(pregunta.text.trim().isEmpty)return;
     setState(()=>buscando=true);
     try {final r=await api.chat(pregunta.text.trim());
-      if(mounted)setState((){
+      if(mounted) {
+        setState((){
         respuesta=(r['respuesta']??'').toString();modo=(r['modo']??'').toString();
         sugerencias=(r['resultados'] as List? ?? []).map((x)=>Map<String,dynamic>.from(x as Map)).toList();
       });
+      }
     }catch(e){if(mounted)setState(()=>respuesta='No se pudo consultar el asistente: $e');}
     finally{if(mounted)setState(()=>buscando=false);}
   }
@@ -82,12 +84,12 @@ class _ClienteScreenState extends State<ClienteScreen> {
     final actual=carrito[id]??0;
     if(cantidad<=0||actual+cantidad>stock){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      duration: const Duration(seconds: 3),content:Text('Cantidad no válida o sin existencias suficientes.')));
+      duration: Duration(seconds: 3),content:Text('Cantidad no válida o sin existencias suficientes.')));
       return;
     }
     setState((){carrito[id]=actual+cantidad;seleccionados[id]=p;});
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      duration: const Duration(seconds: 3),content:Text('Producto agregado a la lista.')));
+      duration: Duration(seconds: 3),content:Text('Producto agregado a la lista.')));
   }
   void _detalle(Map<String,dynamic> p){
     int cantidad=1;
@@ -115,9 +117,11 @@ class _ClienteScreenState extends State<ClienteScreen> {
           ]);
           final anadir=FilledButton.icon(onPressed:stock<=0?null:(){Navigator.pop(modal);_agregarCarrito(p,cantidad);},
             icon:const Icon(Icons.add_shopping_cart),label:const Text('Añadir a mi lista'));
-          if(c.maxWidth<430)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          if(c.maxWidth<430) {
+            return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text('Total: \$${(precio*cantidad).toStringAsFixed(2)}',style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
             Center(child:controles),anadir]);
+          }
           return Row(children:[controles,const SizedBox(width:8),Expanded(child:anadir)]);
         }),
         Text('Precio unitario: \$${precio.toStringAsFixed(2)}',style:const TextStyle(fontSize:12)),
@@ -134,8 +138,10 @@ class _ClienteScreenState extends State<ClienteScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       duration: const Duration(seconds: 3),content:Text('Solicitud de $tipo enviada. Queda pendiente de aprobación.')));
     }catch(e){
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      if(mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       duration: const Duration(seconds: 3),content:Text('No se pudo enviar: $e')));
+      }
     }
   }
   void _abrirCarrito(){
@@ -224,10 +230,12 @@ class _ClienteScreenState extends State<ClienteScreen> {
         IconButton(tooltip:'Vista cuadrícula',onPressed:()=>setState(()=>cuadricula=true),icon:Icon(Icons.grid_view,color:cuadricula?Colors.blue:Colors.grey)),
       ]),
       const SizedBox(height:10),LayoutBuilder(builder:(context,c){
-        if(!cuadricula)return Column(children:productos.map((p)=>Card(color:const Color(0xFFE9F1FA),child:ListTile(
+        if(!cuadricula) {
+          return Column(children:productos.map((p)=>Card(color:const Color(0xFFE9F1FA),child:ListTile(
           leading:SizedBox(width:60,child:_foto(p,alto:55)),title:Text(textoLegible(p['name'])),
           subtitle:Text('Marca: ${textoLegible(p['brand'])} · ${textoLegible(p['categoria'])} · \$${p['sale_price']}'),
           trailing:const Icon(Icons.add_shopping_cart),onTap:()=>_detalle(p)))).toList());
+        }
         final count=((c.maxWidth+10)/270).floor().clamp(1,6).toInt();
         return GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:productos.length,
           gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:count,crossAxisSpacing:8,mainAxisSpacing:8,mainAxisExtent:335),

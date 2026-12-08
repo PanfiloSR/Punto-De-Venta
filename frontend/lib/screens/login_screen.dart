@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-
+import 'dart:async';
 import '../main.dart';
 import 'cliente_screen.dart';
 import 'registro_cliente_screen.dart';
@@ -88,6 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       // El backend valida el JWT y obtiene el rol directamente desde MongoDB.
       final perfil = await ApiService().obtenerMiPerfil();
+      unawaited(ApiService().reportarLoginExitoso());
       final dynamic role = perfil['role_id'];
       final String rol = role is Map
           ? (role['name'] ?? '').toString()
@@ -102,7 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: 3),
           content: Text(
             'Inicio de sesión exitoso.',
           ),
@@ -117,6 +118,11 @@ class _LoginScreenState extends State<LoginScreen> {
         (Route<dynamic> route) => false,
       );
     } on FirebaseAuthException catch (error) {
+      // Solo credenciales rechazadas; errores de red o "demasiados intentos" no cuentan.
+      if (const {'invalid-credential', 'wrong-password', 'user-not-found'}
+          .contains(error.code)) {
+        unawaited(ApiService().reportarLoginFallido(_emailController.text.trim()));
+      }
       if (!mounted) {
         return;
       }
@@ -320,7 +326,7 @@ class _LoginScreenState extends State<LoginScreen> {
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
           BoxShadow(
-            color: headingColor.withOpacity(0.06),
+            color: headingColor.withValues(alpha: 0.06),
             blurRadius: 24,
             offset: const Offset(0, 12),
           ),
@@ -460,7 +466,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: buttonColor,
                   foregroundColor: Colors.white,
-                  disabledBackgroundColor: buttonColor.withOpacity(0.45),
+                  disabledBackgroundColor: buttonColor.withValues(alpha: 0.45),
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),

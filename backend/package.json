@@ -19,6 +19,7 @@
     "firebase-admin": "^14.2.0",
     "mongoose": "^9.7.3",
     "pg": "^8.23.1",
-    "sequelize": "^6.37.8"
+    "sequelize": "^6.37.8",
+    "stripe": "^23.2.0"
   }
 }

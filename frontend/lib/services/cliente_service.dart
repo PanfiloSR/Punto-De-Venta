@@ -58,10 +58,28 @@ class ClienteService {
     final r=await _dio.get('$_baseUrl/api/solicitudes/mias',options:await _auth());
     return (r.data as List).map((x)=>Map<String,dynamic>.from(x as Map)).toList();
   }
+
   Future<List<Map<String,dynamic>>> misCompras() async {
     final r=await _dio.get('$_baseUrl/api/solicitudes/mis-compras',options:await _auth());
     return (r.data as List).map((x)=>Map<String,dynamic>.from(x as Map)).toList();
   }
+    /// Inicia el pago en línea de un apartado. Devuelve {session_id, client_secret, estado, monto}.
+  Future<Map<String,dynamic>> crearPagoApartado(String reservaId) async {
+    try {
+      final r=await _dio.post('$_baseUrl/api/pagos/apartado/$reservaId/crear-sesion',options:await _auth());
+      return Map<String,dynamic>.from(r.data as Map);
+    } on DioException catch(e){
+      final d=e.response?.data;
+      throw Exception(d is Map?(d['error']??'No se pudo iniciar el pago.'):'No se pudo iniciar el pago.');
+    }
+  }
+  /// Estado del pago: pendiente | pagado | expirado
+  Future<String> estadoPago(String sessionId) async {
+    final r=await _dio.get('$_baseUrl/api/pagos/estado/$sessionId',options:await _auth());
+    return ((r.data as Map)['estado']??'pendiente').toString();
+  }
+  /// Página de nuestro backend que monta el formulario de Stripe (el secreto va codificado en el # de la URL).
+  String urlPagoEmbebido(String secreto)=>'$_baseUrl/api/pagos/embebido#${Uri.encodeComponent(secreto)}';
   Future<List<Map<String,dynamic>>> solicitudesPersonal({String buscar='',String tipo='Todos'}) async {
     final r=await _dio.get('$_baseUrl/api/solicitudes',options:await _auth(),queryParameters:{
       if(buscar.trim().isNotEmpty)'q':buscar.trim(),

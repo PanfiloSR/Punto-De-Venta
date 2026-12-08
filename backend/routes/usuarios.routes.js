@@ -17,6 +17,8 @@ const { servicio, crearHandlers } = require('../services/geocercaConfig');
 const geocerca = crearHandlers(servicio());
 router.get('/geocerca', ...permitirRoles('Administrador','Superadministrador','Vendedor','Empleado'), geocerca.obtener);
 router.put('/geocerca', ...permitirRoles('Administrador','Superadministrador'), geocerca.guardar);
+router.get('/geocerca/estado', ...permitirRoles('Administrador','Superadministrador'), geocerca.estado);
+router.put('/geocerca/estado', ...permitirRoles('Administrador','Superadministrador'), geocerca.cambiarEstado);
 
 router.use(permitirRoles('Administrador','Superadministrador'));
 

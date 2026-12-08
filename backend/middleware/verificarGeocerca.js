@@ -21,6 +21,7 @@ function crearMiddleware(svc) {
     if (req.body?.ubicacion === undefined && process.env.GEOCERCA_OBLIGATORIA !== 'true') return next();
     try {
       const config=await svc.obtener();
+      if (config?.habilitada === false) return next();
       const env={...process.env, STORE_LATITUDE:config ? String(config.latitude) : '', STORE_LONGITUDE:config ? String(config.longitude) : ''};
       const error=validarGeocerca(req.body?.ubicacion,env);
       if(error) return res.status(error.status).json({error:error.error});

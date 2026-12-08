@@ -72,9 +72,11 @@ class _TiendaPublicaScreenState extends State<TiendaPublicaScreen> {
               ]);
               final boton=FilledButton.icon(onPressed:stock<=0?null:(){Navigator.pop(modal);Navigator.push(context,MaterialPageRoute(builder:(_)=>const LoginScreen()));},
                 icon:const Icon(Icons.add_shopping_cart),label:const Text('Iniciar sesión para añadir'));
-              if(c.maxWidth<430)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              if(c.maxWidth<430) {
+                return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                 Text('Total: \$${(precio*cantidad).toStringAsFixed(2)}',style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
                 Center(child:contador),boton]);
+              }
               return Row(children:[contador,const SizedBox(width:8),Expanded(child:boton)]);
             }),
             Text('Precio unitario: \$${precio.toStringAsFixed(2)}',style:const TextStyle(fontSize:12)),

@@ -1,1 +1,2 @@
 -r microservicio-python/requirements.txt
+-r microservicio-python/requirements.seguridad.txt

@@ -14,6 +14,11 @@ from pymongo import MongoClient
 
 from embeddings import generar_embedding
 from sincronizacion_automatica import (crear_hilo, estado_sincronizacion, ejecutar_y_registrar)
+import asyncio
+import contextlib
+from seguridad import crear_agente
+from seguridad.dbwatcher import vigilar_bd
+from seguridad.router import crear_router as crear_router_seguridad
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -61,6 +66,9 @@ def conectar_mongo():
     return MongoClient(uri, serverSelectionTimeoutMS=15000, connectTimeoutMS=15000)
 
 
+agente_seguridad = crear_agente(conectar)
+
+
 @asynccontextmanager
 async def lifespan(app):
     detener = threading.Event()
@@ -69,12 +77,22 @@ async def lifespan(app):
         hilo = crear_hilo(conectar, detener)
         logger.info("Sincronización automática de vectores iniciada (cada %s s)",
                     os.getenv("SYNC_VECTORES_INTERVALO", "30"))
+
+    tarea_bd = None
+    if agente_seguridad.config.dbwatcher_habilitado:
+        tarea_bd = asyncio.create_task(vigilar_bd(agente_seguridad, conectar))
+
     try:
         yield
     finally:
         detener.set()
         if hilo:
             hilo.join(timeout=3)
+        if tarea_bd:
+            tarea_bd.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await tarea_bd
+        agente_seguridad.cerrar()
 
 
 app = FastAPI(
@@ -204,3 +222,6 @@ app.include_router(crear_router(conectar, verificar_servicio))
 # B5: transcripción protegida, independiente del agente de texto.
 from transcripcion_voz import crear_router_voz
 app.include_router(crear_router_voz(verificar_servicio))
+
+# Q4: agente de seguridad y monitoreo.
+app.include_router(crear_router_seguridad(agente_seguridad, verificar_servicio))

@@ -23,6 +23,7 @@ const postgresRoutes = require("./routes/postgres.routes");
 // ==========================================
 
 const fastapiRoutes = require("./routes/fastapi.routes");
+const pagosRoutes = require("./routes/pagos.routes");
 
 // Nueva busqueda inteligente SOA
 const busquedaSemanticaRoutes = require(
@@ -62,9 +63,13 @@ const pgReportes = require(
 // ==========================================
 
 const app = express();
+app.set('trust proxy', 1);
+
 
 // Configuracion general
 app.use(cors());
+// Stripe necesita el cuerpo CRUDO para verificar la firma: va ANTES de express.json
+app.post("/api/pagos/webhook", express.raw({ type: "application/json" }), pagosRoutes.webhook);
 app.use(express.json({ limit: "850kb" }));
 
 // ==========================================
@@ -144,6 +149,8 @@ app.use(
 
 app.use("/api/fastapi", fastapiRoutes);
 app.use('/api/agente', require('./routes/agente.routes'));
+app.use('/api/seguridad', require('./routes/seguridad.routes'));
+app.use('/api/pagos', pagosRoutes.router);
 app.use('/api/openfoodfacts', require('./routes/openfoodfacts.routes'));
 
 
@@ -315,7 +322,12 @@ if (!cortePG) {
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
+app.listen(PORT, (err) => {
+  if (err) {
+    console.error(`No se pudo iniciar en el puerto ${PORT}: ${err.message}`);
+    process.exit(1);
+  }
+
 
   console.log(
     "================================================="

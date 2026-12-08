@@ -115,6 +115,34 @@ class ApiService {
   // MÓDULO DE PRODUCTOS (CRUD + VENTA) con soporte Offline-First
   // ============================================================
 
+  /// Reporta al agente de seguridad un login correcto. Nunca debe afectar el login.
+  Future<void> reportarLoginExitoso() async {
+    try {
+      await _dio.post(
+        '$_baseUrl/api/seguridad/login-exitoso',
+        options: Options(
+          headers: await _getHeaders(),
+          sendTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  /// Reporta un intento fallido (credenciales rechazadas por Firebase).
+  Future<void> reportarLoginFallido(String email) async {
+    try {
+      await _dio.post(
+        '$_baseUrl/api/seguridad/login-fallido',
+        data: {'email': email},
+        options: Options(
+          sendTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+    } catch (_) {}
+  }
+
   Future<List<dynamic>> obtenerProductos({bool soloEnLinea = false}) async {
     ultimoError = null;
     try {
