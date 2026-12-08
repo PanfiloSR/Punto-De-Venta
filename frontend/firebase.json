@@ -1,1 +1,40 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"biblio-web","appId":"1:596885708877:android:db7bcf6823d61c2eb7fc04","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"biblio-web","configurations":{"android":"1:596885708877:android:db7bcf6823d61c2eb7fc04","ios":"1:596885708877:ios:6d92a6f2f517e09fb7fc04","macos":"1:596885708877:ios:6d92a6f2f517e09fb7fc04","web":"1:596885708877:web:090c6f3a7f65f284b7fc04","windows":"1:596885708877:web:6f5da3cb49d0b083b7fc04"}}}}}}
+{
+    "flutter":  {
+                    "platforms":  {
+                                      "android":  {
+                                                      "default":  {
+                                                                      "projectId":  "biblio-web",
+                                                                      "appId":  "1:596885708877:android:db7bcf6823d61c2eb7fc04",
+                                                                      "fileOutput":  "android/app/google-services.json"
+                                                                  }
+                                                  },
+                                      "dart":  {
+                                                   "lib/firebase_options.dart":  {
+                                                                                     "projectId":  "biblio-web",
+                                                                                     "configurations":  {
+                                                                                                            "android":  "1:596885708877:android:db7bcf6823d61c2eb7fc04",
+                                                                                                            "ios":  "1:596885708877:ios:6d92a6f2f517e09fb7fc04",
+                                                                                                            "macos":  "1:596885708877:ios:6d92a6f2f517e09fb7fc04",
+                                                                                                            "web":  "1:596885708877:web:090c6f3a7f65f284b7fc04",
+                                                                                                            "windows":  "1:596885708877:web:6f5da3cb49d0b083b7fc04"
+                                                                                                        }
+                                                                                 }
+                                               }
+                                  }
+                },
+    "hosting":  {
+                    "ignore":  [
+                                   "firebase.json",
+                                   "**/.*",
+                                   "**/node_modules/**"
+                               ],
+                    "public":  "build/web",
+                    "target":  "puntoventa",
+                    "rewrites":  [
+                                     {
+                                         "destination":  "/index.html",
+                                         "source":  "**"
+                                     }
+                                 ]
+                }
+}
