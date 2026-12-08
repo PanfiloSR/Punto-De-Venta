@@ -11,6 +11,10 @@ const imgValid=s=>s==null||s===''||(typeof s==='string'&&(/^https:\/\/[^\s]+$/i.
 async function marca(db,name){if(!name)return null;const r=await db.query('INSERT INTO marcas(nombre) VALUES($1) ON CONFLICT(nombre) DO UPDATE SET nombre=EXCLUDED.nombre RETURNING id',[String(name).slice(0,120)]);return r.rows[0].id;}
 function bodyValido(b){if(!String(b.name||'').trim())A.fail(400,'Nombre obligatorio.');if(!imgValid(b.image))A.fail(400,'Imagen inválida.');for(const k of ['sale_price','purchase_price','stock','min_stock']){const v=Number(b[k]??0);if(!Number.isFinite(v)||v<0)A.fail(400,`${k} inválido.`);}if(b.unit&&!['pza','kg','gr','lt'].includes(b.unit))A.fail(400,'Unidad inválida.');}
 router.get('/',...read,async(req,res)=>{try{res.json((await A.productos((...args)=>A.pool.query(...args))).map(A.producto));}catch(e){A.error(res,e);}});
+router.get('/categorias',...read,async(req,res)=>{
+ try { const r=await A.pool.query('SELECT id,nombre FROM public.categorias ORDER BY id');
+ res.json(r.rows); } catch(e){A.error(res,e);}
+});
 router.get('/:id',...read,async(req,res)=>{try{const row=await A.productoPorId(A.pool,req.params.id);res.json(A.producto(row));}catch(e){A.error(res,e);}});
 router.post('/',...admin,(req,res)=>A.transaccion(res,async(db)=>{
  const b=req.body||{};bodyValido(b);const m=await marca(db,b.brand);

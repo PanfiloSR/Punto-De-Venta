@@ -22,6 +22,17 @@ class ApiService {
     return 'https://puntodeventabackend.onrender.com';
   }
 
+  Future<Map<int, String>> obtenerCategoriasPg() async {
+    final r = await _dio.get('$_baseUrl/api/products/categorias',
+        options: Options(headers: await _getHeaders()));
+    final categorias = <int, String>{};
+    for (final c in r.data as List) {
+      final id = int.tryParse('${c['id']}');
+      if (id != null) categorias[id] = '${c['nombre']}';
+    }
+    return categorias;
+  }
+
   final Dio _dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 30),

@@ -22,16 +22,16 @@ async function convertItems(db,items){
  }
  return mapped;
 }
-const SELECT=`SELECT p.*,COALESCE(m.nombre,'') AS marca,
+const SELECT=`SELECT p.*,COALESCE(c.nombre,'') AS categoria,COALESCE(m.nombre,'') AS marca,
  prov.mongo_id AS proveedor_mongo_id, prov.nombre AS proveedor_nombre,
  prov.telefono AS proveedor_telefono, prov.correo AS proveedor_correo
- FROM productos p LEFT JOIN marcas m ON m.id=p.marca_id
+ FROM productos p LEFT JOIN categorias c ON c.id=p.categoria_id LEFT JOIN marcas m ON m.id=p.marca_id
  LEFT JOIN proveedores_catalogo_pg prov ON prov.id=p.proveedor_catalogo_id`;
 function producto(p){return {
  _id:`pg:${p.id}`,id:`pg:${p.id}`,postgres_id:num(p.id),name:p.nombre,brand:p.marca||'',description:p.descripcion||'',
  image:p.imagen_url||'',bar_code:p.codigo_barras||'',sale_price:num(p.precio_venta),purchase_price:num(p.precio_compra),
  stock:num(p.existencias),reserved_stock:num(p.reservado),min_stock:num(p.stock_minimo),
- unit:p.unidad_codigo||'pza',is_fractional:p.unidad_codigo!=='pza',category_id:num(p.categoria_id),
+ unit:p.unidad_codigo||'pza',is_fractional:p.unidad_codigo!=='pza',category_id:num(p.categoria_id),categoria:p.categoria||'',
  provider_id:p.proveedor_mongo_id||null,provider_name:p.proveedor_nombre||'',
  provider_phone:p.proveedor_telefono||'',provider_email:p.proveedor_correo||'',
  expiration_date:p.fecha_caducidad ? (p.fecha_caducidad instanceof Date ? p.fecha_caducidad.toISOString().slice(0,10) : String(p.fecha_caducidad).slice(0,10)) : null,

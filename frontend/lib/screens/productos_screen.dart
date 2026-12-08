@@ -37,10 +37,15 @@ class _ProductosScreenState extends State<ProductosScreen> {
   final _busqueda = TextEditingController();
   bool _cuadricula = true;
   int? _categoriaSeleccionada;
-  static const _categorias = ['Otros','Abarrotes','Bebidas','Lácteos','Botanas y galletas','Limpieza e higiene','Enlatados y salsas'];
+  Map<int, String> _categorias = {};
+  String _nombreCategoria(dynamic p) {
+    final id = int.tryParse('${p['category_id']}');
+    final nombre = _categorias[id] ?? p['categoria'] ?? p['category'] ?? '';
+    return textoLegible(nombre).isEmpty ? 'Sin categoría' : textoLegible(nombre);
+  }
   List<dynamic> get _filtrados => _productos.where((p) {
     final q=_busqueda.text.trim().toLowerCase();
-    if(_categoriaSeleccionada!=null && int.tryParse('${p['category_id']??1}')!=_categoriaSeleccionada)return false;
+    if(_categoriaSeleccionada!=null && int.tryParse('${p['category_id']}')!=_categoriaSeleccionada)return false;
     if(q.isEmpty)return true;
     return [p['name'],p['brand'],p['bar_code']].any((v)=>'${v??''}'.toLowerCase().contains(q));
   }).toList();
@@ -62,7 +67,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
       const SizedBox(height:6),
       Text(textoLegible(p['name']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,color:headingColor)),
       Text('Marca: ${textoLegible(p['brand']).isEmpty ? 'Sin marca' : textoLegible(p['brand'])}',maxLines:1,overflow:TextOverflow.ellipsis),
-      Text('Categoría: ${textoLegible(p['categoria'] ?? p['category'] ?? '')}', maxLines:1,overflow:TextOverflow.ellipsis),
+      Text('Categoría: ${_nombreCategoria(p)}', maxLines:1,overflow:TextOverflow.ellipsis),
       const Spacer(),Text('Precio: \$${price.toStringAsFixed(2)}'),
       Text('Stock: $stock'),
       if(!widget.soloLectura)Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Editar',icon:const Icon(Icons.edit,color:buttonColor),onPressed:()=>_mostrarFormulario(producto:Map<String,dynamic>.from(p)))),
@@ -86,9 +91,15 @@ class _ProductosScreenState extends State<ProductosScreen> {
 
     try {
       final datos = await _apiService.obtenerProductos();
+      final categorias = await _apiService.obtenerCategoriasPg();
+      if (!mounted) return;
 
       setState(() {
         _productos = List.from(datos);
+        _categorias = categorias;
+        if (!_categorias.containsKey(_categoriaSeleccionada)) {
+          _categoriaSeleccionada = null;
+        }
       });
     } catch (e) {
       if (mounted) {
@@ -181,6 +192,15 @@ class _ProductosScreenState extends State<ProductosScreen> {
     Map<String, dynamic>? producto,
   }) {
     final bool esEditar = producto != null;
+    if (_categorias.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudieron cargar las categorías. Actualiza el inventario.')),
+      );
+      return;
+    }
+    int? categoriaFormulario = esEditar
+        ? int.tryParse('${producto['category_id']}') : null;
+    if (!_categorias.containsKey(categoriaFormulario)) categoriaFormulario = null;
     String imagenSeleccionada = producto?['image']?.toString() ?? '';
 
     final TextEditingController nameController = TextEditingController(
@@ -785,6 +805,16 @@ class _ProductosScreenState extends State<ProductosScreen> {
                         ],
                       ),
                       const SizedBox(height: 12),
+                      DropdownButtonFormField<int>(
+                        initialValue: categoriaFormulario,
+                        isExpanded: true,
+                        decoration: _inputDecoration(label: 'Categoría*', hint: 'Selecciona una categoría', icon: Icons.category_outlined),
+                        items: _categorias.entries.map((c) => DropdownMenuItem<int>(
+                          value: c.key, child: Text(textoLegible(c.value), overflow: TextOverflow.ellipsis),
+                        )).toList(),
+                        onChanged: (v) => setDialogState(() => categoriaFormulario = v),
+                      ),
+                      const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: unidadSeleccionada,
                         decoration: _inputDecoration(
@@ -988,7 +1018,12 @@ class _ProductosScreenState extends State<ProductosScreen> {
                       codigoFinal = _generarCodigoInterno13();
                     }
 
+                    if (categoriaFormulario == null) {
+                      setDialogState(() => errorDialogMensaje = 'Selecciona una categoría');
+                      return;
+                    }
                     final Map<String, dynamic> datosProducto = {
+                      'category_id': categoriaFormulario,
                       'name': nameController.text.trim(),
                       'brand': brandController.text.trim(),
                       'bar_code': codigoFinal,
@@ -1306,7 +1341,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
             filled:true,fillColor:containerColor,border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none)))),
         SizedBox(height:49,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:14),children:[
           Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:const Text('Todas'),selected:_categoriaSeleccionada==null,onSelected:(_)=>setState(()=>_categoriaSeleccionada=null))),
-          ...List.generate(_categorias.length,(i)=>Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:Text(_categorias[i]),selected:_categoriaSeleccionada==i+1,onSelected:(_)=>setState(()=>_categoriaSeleccionada=i+1)))),
+          ..._categorias.entries.map((c)=>Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:Text(textoLegible(c.value)),selected:_categoriaSeleccionada==c.key,onSelected:(_)=>setState(()=>_categoriaSeleccionada=c.key)))),
         ])),
         Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[
           Text('${_filtrados.length} productos'),const Spacer(),
@@ -1452,7 +1487,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
                                 const SizedBox(height: 4),
                                 Text('Marca: ${marca.isEmpty ? 'Sin marca' : textoLegible(marca)}',
                                   maxLines: 1, overflow: TextOverflow.ellipsis),
-                                Text('Categoría: ${textoLegible(producto['categoria'] ?? producto['category'] ?? '')}',
+                                Text('Categoría: ${_nombreCategoria(producto)}',
                                   maxLines: 1, overflow: TextOverflow.ellipsis),
                                 const SizedBox(height: 5),
                                 Row(
