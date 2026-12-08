@@ -1,10 +1,18 @@
-# Dependencias Python del microservicio FastAPI (Python 3.11)
-# Instalar: python -m pip install -r requirements.txt
-# Node.js y Flutter gestionan sus dependencias por separado.
+# Punto de Venta - Microservicio Python 3.11
+
+# API REST
 fastapi>=0.110,<1
 uvicorn[standard]>=0.29,<1
+pydantic>=2,<3
+starlette>=0.37,<1
+
+# Bases de datos
 psycopg[binary]>=3.1,<4
-python-dotenv>=1,<2
 pymongo>=4.7,<5
+
+# Variables de entorno
+python-dotenv>=1,<2
+
+# Inteligencia artificial
 sentence-transformers>=3,<7
 groq>=0.20,<2
