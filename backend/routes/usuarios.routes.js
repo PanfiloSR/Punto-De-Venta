@@ -12,6 +12,12 @@ router.get('/me', verificarJWT, async (req, res) => {
   res.status(200).json(user);
 });
 
+// Configuración compartida de la geocerca, antes de las rutas genéricas de usuarios.
+const { servicio, crearHandlers } = require('../services/geocercaConfig');
+const geocerca = crearHandlers(servicio());
+router.get('/geocerca', ...permitirRoles('Administrador','Superadministrador','Vendedor','Empleado'), geocerca.obtener);
+router.put('/geocerca', ...permitirRoles('Administrador','Superadministrador'), geocerca.guardar);
+
 router.use(permitirRoles('Administrador','Superadministrador'));
 
 // Lista todos los usuarios registrados en la app (para la pantalla de administración)

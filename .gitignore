@@ -39,3 +39,33 @@ backend/package-lock.json
 *.ipr
 *.iws
 .DS_Store
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Archivos temporales y respaldos
+*.bak
+*.bak_*
+*.respaldo
+*.respaldo_*
+*.zip
+backend/respaldo_categorias_*/
+
+# Credenciales y claves privadas
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Archivos generados
+repomix-output.xml
+
+# B6: archivos privados locales
+**/serviceAccountKey.json
+**/*firebase-adminsdk*.json
+**/key.properties
+**/*.jks
+**/*.keystore

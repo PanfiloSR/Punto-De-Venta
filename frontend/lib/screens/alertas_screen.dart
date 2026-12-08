@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
+import '../utils/parsers.dart';
 
 class AlertasScreen extends StatefulWidget {
   const AlertasScreen({super.key});
@@ -104,15 +105,9 @@ class _AlertasScreenState extends State<AlertasScreen> {
   // Evaluación de stock bajo
   List<Map<String, dynamic>> get _productosBajoStock {
     return _productos.where((Map<String, dynamic> producto) {
-      final double stock = double.tryParse(
-            (producto['stock']?['\$numberDecimal'] ?? producto['stock'] ?? '0').toString(),
-          ) ??
-          0.0;
+      final double stock = parseNumeroSeguro(producto['stock']);
 
-      final double minStock = double.tryParse(
-            (producto['min_stock']?['\$numberDecimal'] ?? producto['min_stock'] ?? '5').toString(),
-          ) ??
-          5.0;
+      final double minStock = parseNumeroSeguro(producto['min_stock'], valorPorDefecto: 5.0);
 
       return stock <= minStock;
     }).toList();
@@ -286,8 +281,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
 
         final String nombre = item['name']?.toString() ?? 'Producto';
 
-        final String stock =
-            (item['stock']?['\$numberDecimal'] ?? item['stock'] ?? '0').toString();
+        final String stock = parseStockTexto(item['stock']);
 
         final String unidad = item['unit']?.toString() ?? 'pza';
 
@@ -469,8 +463,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
 
         final String nombre = item['name']?.toString() ?? 'Producto';
 
-        final String stock =
-            (item['stock']?['\$numberDecimal'] ?? item['stock'] ?? '0').toString();
+        final String stock = parseStockTexto(item['stock']);
 
         final String unidad = item['unit']?.toString() ?? 'pza';
 

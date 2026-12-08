@@ -146,7 +146,7 @@ def listar_productos():
             with conn.cursor() as cur:
                 cur.execute("""
                     SELECT to_jsonb(p) - 'purchase_price' - 'precio_compra'
-                           - 'costo' - 'costo_unitario'
+                           - 'costo' - 'costo_unitario' - 'proveedor_catalogo_id'
                     FROM public.productos AS p
                     ORDER BY id LIMIT 500
                 """)
@@ -219,3 +219,7 @@ def sincronizar_vectores_ahora():
 from agente_interno import crear_router
 app.include_router(crear_router(conectar, verificar_servicio))
 app.include_router(crear_router_seguridad(agente_seguridad, verificar_servicio))
+
+# B5: transcripción protegida, independiente del agente de texto.
+from transcripcion_voz import crear_router_voz
+app.include_router(crear_router_voz(verificar_servicio))

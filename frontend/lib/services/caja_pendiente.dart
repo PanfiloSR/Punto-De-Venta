@@ -28,7 +28,8 @@ class CajaPendiente {
         if (datos is Map) {
           for (final e in datos.entries) {
             final n = (e.value is num) ? (e.value as num).toDouble() : double.tryParse('${e.value}');
-            if (n != null && n.isFinite && n > 0) _cantidades['${e.key}'] = n;
+            final id = '${e.key}'.trim();
+            if (id.isNotEmpty && id != 'null' && id != 'undefined' && n != null && n.isFinite && n > 0) _cantidades[id] = n;
           }
         }
       } catch (_) { /* Si el borrador fue dañado, iniciar vacío. */ }
@@ -54,7 +55,7 @@ class CajaPendiente {
   static int get cantidadTipos => _cantidades.length;
 
   static void agregar(String id, {double cantidad = 1}) {
-    if (id.isEmpty || !cantidad.isFinite || cantidad <= 0) return;
+    if (id.isEmpty || id == 'null' || id == 'undefined' || !cantidad.isFinite || cantidad <= 0) return;
     _cantidades[id] = (_cantidades[id] ?? 0) + cantidad;
     _guardar();
   }
@@ -65,7 +66,9 @@ class CajaPendiente {
       final id = '${producto['id'] ?? ''}';
       final cantidad = producto['cantidad'];
       final n = cantidad is num ? cantidad.toDouble() : double.tryParse('$cantidad');
-      if (id.isNotEmpty && n != null && n.isFinite && n > 0) _cantidades[id] = n;
+      if (id.isNotEmpty && id != 'null' && id != 'undefined' && n != null && n.isFinite && n > 0) {
+        _cantidades[id] = (_cantidades[id] ?? 0) + n;
+      }
     }
     _guardar();
   }

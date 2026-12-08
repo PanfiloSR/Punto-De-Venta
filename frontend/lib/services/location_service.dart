@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 class LocationResult {
@@ -5,94 +8,82 @@ class LocationResult {
   final double distanceInMeters;
   final double accuracy;
   final String message;
-
-  LocationResult({
-    required this.isInside,
-    required this.distanceInMeters,
-    required this.accuracy,
-    required this.message,
-  });
+  final Map<String, dynamic>? evidence;
+  const LocationResult({required this.isInside, required this.distanceInMeters,
+    required this.accuracy, required this.message, this.evidence});
 }
 
 class LocationService {
-  // Coordenadas fijas de la tienda (Modificar con las reales)
-  static const double storeLatitude = 20.1167; 
-  static const double storeLongitude = -98.7333;
-  static const double maxToleratedDistanceMeters = 100.0; // Radio de 100m
-
-  /// Verifica si el GPS está encendido y si los permisos están concedidos
-  static Future<bool> checkPermissions() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      await Geolocator.openLocationSettings();
-      return false;
+  static const double maxToleratedDistanceMeters = 100;
+  static const double maxAccuracyMeters = 50;
+  static final Dio _dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 25)));
+  static String get _baseUrl {
+    const definida = String.fromEnvironment('API_BASE_URL');
+    if (definida.isNotEmpty) return definida.replaceAll(RegExp(r'/+$'), '');
+    if (kIsWeb) return 'http://localhost:3000';
+    return 'https://puntodeventabackend.onrender.com';
+  }
+  static Future<Options> _options() async {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null || token.isEmpty) throw StateError('Inicia sesión nuevamente.');
+    return Options(headers: {'Authorization': 'Bearer $token'});
+  }
+  static LocationResult _error(String message) => LocationResult(
+    isInside: false, distanceInMeters: -1, accuracy: -1, message: message);
+  static String mensajeError(Object e) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map && data['error'] != null) return data['error'].toString();
+      return 'No se pudo conectar al servidor para consultar o guardar la ubicación.';
     }
-
-    LocationPermission permission = await Geolocator.checkPermission();
+    if (e is StateError) return e.message.toString();
+    return 'No se pudo obtener el GPS. Comprueba permisos y señal e intenta nuevamente.';
+  }
+  static Future<bool> checkPermissions() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return false;
+    var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return false;
     }
-
-    if (permission == LocationPermission.deniedForever) return false;
-
-    return true;
+    return permission == LocationPermission.always || permission == LocationPermission.whileInUse;
   }
-
-  /// Obtiene la ubicación satelital pura (forzada) y calcula si está dentro del radio
+  static Future<Map<String, dynamic>> capturarUbicacion() async {
+    if (!await checkPermissions()) {
+      throw StateError('Activa el GPS y concede permiso de ubicación precisa a la aplicación.');
+    }
+    final p = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 25)));
+    if (p.isMocked) throw StateError('No se permite una ubicación simulada.');
+    if (!p.accuracy.isFinite || p.accuracy <= 0 || p.accuracy > maxAccuracyMeters) {
+      throw StateError('GPS poco preciso (${p.accuracy.toStringAsFixed(0)} m). Acércate a una zona abierta e inténtalo nuevamente.');
+    }
+    if (DateTime.now().difference(p.timestamp).abs() > const Duration(seconds: 60)) {
+      throw StateError('La ubicación no es reciente. Intenta nuevamente.');
+    }
+    return {'latitude': p.latitude, 'longitude': p.longitude, 'accuracy': p.accuracy,
+      'timestamp': p.timestamp.toUtc().toIso8601String(), 'mocked': p.isMocked};
+  }
+  static Future<void> guardarUbicacion(Map<String, dynamic> evidencia) async {
+    await _dio.put('$_baseUrl/usuarios/geocerca', data: evidencia, options: await _options());
+  }
   static Future<LocationResult> verifyStoreLocation() async {
-    bool hasPermission = await checkPermissions();
-    if (!hasPermission) {
-      return LocationResult(
-        isInside: false,
-        distanceInMeters: -1,
-        accuracy: -1,
-        message: 'Permiso o servicio de ubicación desactivado.',
-      );
-    }
-
     try {
-      // desiredAccuracy high fuerza el uso del chip GPS nativo (funciona offline)
-      Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 15),
-      );
-
-      // Si la precisión devuelta por el GPS es peor que nuestro radio de tolerancia, no es confiable
-      if (position.accuracy > maxToleratedDistanceMeters) {
-        return LocationResult(
-          isInside: false,
-          distanceInMeters: -1,
-          accuracy: position.accuracy,
-          message: 'Lectura no confiable (Error de GPS: ±${position.accuracy.toStringAsFixed(1)}m)',
-        );
-      }
-
-      // Distancia Haversine contra las coordenadas de la tienda
-      double distance = Geolocator.distanceBetween(
-        position.latitude,
-        position.longitude,
-        storeLatitude,
-        storeLongitude,
-      );
-
-      bool isInside = distance <= maxToleratedDistanceMeters;
-
-      return LocationResult(
-        isInside: isInside,
-        distanceInMeters: distance,
-        accuracy: position.accuracy,
-        message: isInside
-            ? 'Ubicación confirmada (${distance.toStringAsFixed(1)}m de la tienda)'
-            : 'Fuera del rango permitido (${distance.toStringAsFixed(1)}m de la tienda)',
-      );
-    } catch (e) {
-      return LocationResult(
-        isInside: false,
-        distanceInMeters: -1,
-        accuracy: -1,
-        message: 'Error al obtener GPS: $e',
-      );
-    }
+      final response = await _dio.get<Map<String,dynamic>>('$_baseUrl/usuarios/geocerca', options: await _options());
+      final config = response.data;
+      final lat = config?['latitude'];
+      final lon = config?['longitude'];
+      if (lat is! num || lon is! num) return _error('El administrador debe configurar la ubicación de ventas.');
+      final evidence = await capturarUbicacion();
+      final distance = Geolocator.distanceBetween((evidence['latitude'] as num).toDouble(),
+        (evidence['longitude'] as num).toDouble(), lat.toDouble(), lon.toDouble());
+      final inside = distance.isFinite && distance <= maxToleratedDistanceMeters;
+      return LocationResult(isInside: inside, distanceInMeters: distance,
+        accuracy: (evidence['accuracy'] as num).toDouble(),
+        message: inside ? 'Ubicación confirmada (${distance.toStringAsFixed(1)} m).'
+          : 'Fuera de la geocerca: ${distance.toStringAsFixed(1)} m de la tienda (máximo 100 m).',
+        evidence: inside ? evidence : null);
+    } catch (e) { return _error(mensajeError(e)); }
   }
 }

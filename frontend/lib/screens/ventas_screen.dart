@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import '../utils/producto_identidad.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/api_service.dart';
+import '../services/location_service.dart';
 import '../services/cliente_service.dart';
 import '../services/caja_pendiente.dart';
 import '../services/scanner_screen.dart';
@@ -39,6 +42,8 @@ class _VentasScreenState extends State<VentasScreen> {
   List<Map<String, dynamic>> _productos = [];
   bool _cargandoProductos = true;
   bool _procesandoVenta = false;
+  bool _cajaRestaurada = false;
+  bool get _androidNativo => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   String? _idVentaPendiente;
   String? _firmaVentaPendiente;
 
@@ -71,35 +76,49 @@ class _VentasScreenState extends State<VentasScreen> {
   }
 
   Future<void> _cargarProductos() async {
-    setState(() {
-      _cargandoProductos = true;
-    });
-
-    final List<dynamic> productos = await _apiService.obtenerProductos();
-
     if (!mounted) return;
-
+    setState(() => _cargandoProductos = true);
+    // La caja requiere inventario autorizado y existencias actuales.
+    final productos = await _apiService.obtenerProductos(soloEnLinea: true);
+    if (!mounted) return;
     setState(() {
       _productos = List<Map<String, dynamic>>.from(productos);
       _cargandoProductos = false;
     });
+    if (_apiService.ultimoError != null && _productos.isEmpty) {
+      _mostrarSnackBar(_apiService.ultimoError!, color: Colors.orange);
+      return; // Conservar el borrador hasta recuperar conexión.
+    }
+    if (_cajaRestaurada) return; // Recargar nunca duplica el carrito.
     await CajaPendiente.restaurar();
+    if (!mounted) return;
+    _cajaRestaurada = true;
     final seleccionados = CajaPendiente.snapshot();
-    if (widget.codigoInicial != null && widget.codigoInicial!.trim().isNotEmpty) {
-      final encontrado = _obtenerProductoPorCodigo(widget.codigoInicial!.trim());
-      if (encontrado != null) {
-        final id = '${encontrado['_id']}';
-        seleccionados[id] = (seleccionados[id] ?? 0) + 1;
-      }
+    final codigo = widget.codigoInicial?.trim() ?? '';
+    if (codigo.isNotEmpty) {
+      final encontrado = _obtenerProductoPorCodigo(codigo);
+      final id = encontrado == null ? null : productoId(encontrado);
+      if (id != null) seleccionados[id] = (seleccionados[id] ?? 0) + 1;
     }
-    for (final entrada in seleccionados.entries) {
-      final producto = _productos.where((x) => '${x['_id']}' == entrada.key).firstOrNull;
-      if (producto == null) continue;
-      for (int i = 0; i < entrada.value.floor(); i++) {
-        _agregarProducto(producto, notificar: false);
+    var descartados = false;
+    setState(() {
+      _itemsTicket.clear();
+      for (final entrada in seleccionados.entries) {
+        final producto = _productos.where((p) => productoId(p) == entrada.key).firstOrNull;
+        if (producto == null) { descartados = true; continue; }
+        final granel = producto['is_fractional'] == true || producto['esGranel'] == true;
+        final libres = _parsearNumero(producto['stock']) - _parsearNumero(producto['reserved_stock']);
+        final cantidad = granel ? entrada.value : entrada.value.floor();
+        if (cantidad <= 0 || cantidad > libres) { descartados = true; continue; }
+        _itemsTicket.add({
+          'id': entrada.key, 'nombre': producto['name'] ?? 'Producto',
+          'precio': _parsearNumero(producto['sale_price'] ?? producto['precio'] ?? producto['price']),
+          'cantidad': cantidad, 'esGranel': granel, 'code': producto['bar_code'] ?? '',
+        });
       }
-    }
-    if (seleccionados.isNotEmpty && mounted) _recalcularTotal();
+    });
+    _recalcularTotal();
+    if (descartados) _mostrarSnackBar('Se descartaron artículos sin identidad válida o sin existencias. Revisa tu cuenta.', color: Colors.orange);
   }
 
   Map<String, dynamic>? _obtenerProductoPorCodigo(String codigo) {
@@ -144,12 +163,16 @@ class _VentasScreenState extends State<VentasScreen> {
   }
 
   void _agregarProducto(Map<String, dynamic> producto, {bool notificar = true}) {
+    final id = productoId(producto);
+    if (id == null) {
+      if (notificar) _mostrarSnackBar('Producto sin identificador válido. Recarga el inventario.', color: Colors.orange);
+      return;
+    }
     final granel = producto['is_fractional'] == true || producto['esGranel'] == true;
     if (granel) {
       _mostrarDialogoIngresarPeso(producto);
       return;
     }
-    final id = '${producto['_id']}';
     final precio = _parsearNumero(producto['sale_price'] ?? producto['precio'] ?? producto['price']);
     final stock = _parsearNumero(producto['stock']) - _parsearNumero(producto['reserved_stock']);
     final idx = _itemsTicket.indexWhere((x) => x['id'] == id);
@@ -190,9 +213,9 @@ class _VentasScreenState extends State<VentasScreen> {
             return q.isEmpty || ['name','brand','bar_code'].any((k) =>
               '${p[k] ?? ''}'.toLowerCase().contains(q));
           }).toList();
-          return SafeArea(child:Padding(
+          return SafeArea(child:SingleChildScrollView(child:Padding(
             padding: EdgeInsets.only(left:16,right:16,top:16,bottom:MediaQuery.viewInsetsOf(sheetContext).bottom+16),
-            child: SizedBox(height:(MediaQuery.sizeOf(sheetContext).height - MediaQuery.viewInsetsOf(sheetContext).bottom - 88).clamp(150.0,680.0).toDouble(),
+            child: SizedBox(height:(MediaQuery.sizeOf(sheetContext).height - MediaQuery.viewInsetsOf(sheetContext).bottom - 88).clamp(280.0,680.0).toDouble(),
               child:Column(children:[
                 Row(children:[
                   const Expanded(child: Text('Agregar productos',style:TextStyle(color:headingColor,fontSize:20,fontWeight:FontWeight.bold))),
@@ -224,7 +247,7 @@ class _VentasScreenState extends State<VentasScreen> {
                 const SizedBox(height:7),Text('Productos en la cuenta: ${_itemsTicket.length} · Total: \$${_totalVenta.toStringAsFixed(2)}',
                   style:const TextStyle(fontWeight:FontWeight.bold,color:headingColor)),
               ])),
-          ));
+          )));
         },
       ),
     );
@@ -252,9 +275,17 @@ class _VentasScreenState extends State<VentasScreen> {
     ).then((double? pesoResultado) {
       if (pesoResultado == null || pesoResultado <= 0 || !mounted) return;
 
+      final id = productoId(producto);
+      if (id == null) return;
+      final libres = _parsearNumero(producto['stock']) - _parsearNumero(producto['reserved_stock']);
+      final enCuenta = _itemsTicket.where((x) => x['id'] == id).fold<double>(0, (suma, x) => suma + _parsearNumero(x['cantidad']));
+      if (enCuenta + pesoResultado > libres) {
+        _mostrarSnackBar('Existencias disponibles insuficientes.', color: Colors.orange);
+        return;
+      }
       setState(() {
         _itemsTicket.add({
-          'id': producto['_id'].toString(),
+          'id': id,
           'nombre': "${producto['name']} ($pesoResultado kg)",
           'precio': precioPorKilo,
           'cantidad': pesoResultado,
@@ -282,16 +313,19 @@ class _VentasScreenState extends State<VentasScreen> {
       _eliminarProductoTicket(index);
       return;
     }
-    final producto = _productos.cast<Map<String, dynamic>?>().firstWhere(
-      (p) => p?['_id']?.toString() == item['id']?.toString(),
-      orElse: () => null,
-    );
+    // Reducir una cantidad no requiere otra consulta de inventario.
+    if (cantidadNueva <= _parsearNumero(item['cantidad'])) {
+      setState(() => item['cantidad'] = cantidadNueva);
+      _recalcularTotal();
+      return;
+    }
+    final producto = _productos.where((p) => productoId(p) == item['id']).firstOrNull;
     if (producto == null) {
       _mostrarSnackBar('No se pudo verificar el inventario. Recarga productos.',
           color: Colors.orange);
       return;
     }
-    final stock = _parsearNumero(producto['stock']);
+    final stock = _parsearNumero(producto['stock']) - _parsearNumero(producto['reserved_stock']);
     if (cantidadNueva > stock) {
       _mostrarSnackBar('Solo hay ${stock.toInt()} unidades disponibles.',
           color: Colors.orange);
@@ -759,9 +793,8 @@ class _VentasScreenState extends State<VentasScreen> {
     required double cambio,
     required String cliente,
   }) async {
+    if (!mounted || _procesandoVenta) return;
     final DateTime ahora = DateTime.now();
-
-    if (!mounted) return;
     if (estatus == 'Fiado' || estatus == 'Apartado') {
       await _guardarSolicitudDesdeCaja(estatus, cliente);
       return;
@@ -771,7 +804,21 @@ class _VentasScreenState extends State<VentasScreen> {
       _procesandoVenta = true;
     });
 
+    Map<String, dynamic>? ubicacion;
+    if (_androidNativo) {
+      _mostrarSnackBar('Verificando ubicación de la tienda...');
+      final resultado = await LocationService.verifyStoreLocation();
+      if (!mounted) return;
+      if (!resultado.isInside || resultado.evidence == null) {
+        setState(() => _procesandoVenta = false);
+        _mostrarSnackBar(resultado.message, color: Colors.red);
+        return;
+      }
+      ubicacion = resultado.evidence;
+    }
+
     final Map<String, dynamic> datosVenta = {
+      if (ubicacion != null) 'ubicacion': ubicacion,
       'cliente': cliente,
       'tipoPago': tipoPago,
       'estatus': estatus,
@@ -849,6 +896,7 @@ class _VentasScreenState extends State<VentasScreen> {
       barrierDismissible: false,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
+          scrollable: true,
           backgroundColor: backgroundColor,
           surfaceTintColor: backgroundColor,
           shape: RoundedRectangleBorder(
@@ -861,17 +909,16 @@ class _VentasScreenState extends State<VentasScreen> {
                 color: buttonColor,
               ),
               SizedBox(width: 10),
-              Text(
+              Flexible(child: Text(
                 'Ticket de venta',
                 style: TextStyle(
                   color: headingColor,
                   fontWeight: FontWeight.w900,
                 ),
-              ),
+              )),
             ],
           ),
-          content: SingleChildScrollView(
-            child: Column(
+          content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
@@ -906,7 +953,6 @@ class _VentasScreenState extends State<VentasScreen> {
                   ),
                 ),
               ],
-            ),
           ),
           actions: [
             IconButton(
@@ -933,7 +979,7 @@ class _VentasScreenState extends State<VentasScreen> {
         );
       },
     ).then((bool? finalizar) {
-      if (finalizar == true && mounted) {
+      if (mounted) {
         setState(() {
           _itemsTicket.clear();
           _totalVenta = 0.0;
@@ -1138,6 +1184,17 @@ class _VentasScreenState extends State<VentasScreen> {
     );
   }
 
+  Widget _cajaAdaptable(Widget contenido) {
+    if (!_androidNativo) return contenido;
+    return LayoutBuilder(builder: (context, restricciones) {
+      final altura = restricciones.maxHeight < 620 ? 620.0 : restricciones.maxHeight;
+      return SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: SizedBox(height: altura, child: contenido),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1167,14 +1224,14 @@ class _VentasScreenState extends State<VentasScreen> {
                   )
                 : const Icon(Icons.refresh_rounded, color: headingColor),
             tooltip: 'Recargar productos',
-            onPressed: _cargandoProductos ? null : _cargarProductos,
+            onPressed: (_cargandoProductos || _procesandoVenta) ? null : _cargarProductos,
           ),
         ],
       ),
       body: SafeArea(
         child: Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1150),child:Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
-          child: Column(
+          child: _cajaAdaptable(Column(
             children: [
               Row(
                 children: [
@@ -1319,7 +1376,7 @@ class _VentasScreenState extends State<VentasScreen> {
                   ),
                   child: _itemsTicket.isEmpty
                       ? const Center(
-                          child: Padding(
+                          child: SingleChildScrollView(child: Padding(
                             padding: EdgeInsets.all(20),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -1340,7 +1397,7 @@ class _VentasScreenState extends State<VentasScreen> {
                                 ),
                               ],
                             ),
-                          ),
+                          )),
                         )
                       : ListView.separated(
                           itemCount: _itemsTicket.length,
@@ -1532,7 +1589,7 @@ class _VentasScreenState extends State<VentasScreen> {
                       borderRadius: BorderRadius.circular(18),
                     ),
                   ),
-                  onPressed: (_itemsTicket.isEmpty || _procesandoVenta)
+                  onPressed: (_itemsTicket.isEmpty || _procesandoVenta || _cargandoProductos || _productos.isEmpty)
                       ? null
                       : _mostrarOpcionesCobro,
                   icon: _procesandoVenta
@@ -1556,7 +1613,7 @@ class _VentasScreenState extends State<VentasScreen> {
                 ),
               ),
             ],
-          ),
+          )),
         ))),
       ),
     );

@@ -5,6 +5,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'utils/producto_identidad.dart';
 
 // Importación del servicio de agitación (Acelerómetro)
 import 'services/shake_service.dart';
@@ -29,6 +32,7 @@ import 'screens/agente_interno_screen.dart';
 import 'screens/catalogo_postgres_screen.dart';
 import 'services/cliente_service.dart';
 import 'services/api_service.dart';
+import 'services/location_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,6 +58,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'POS Punto de Venta',
+      scrollBehavior: const AppScrollBehavior(),
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: backgroundColor,
@@ -110,6 +115,20 @@ class MyApp extends StatelessWidget {
 
 /// Recupera la sesión guardada por Firebase al recargar la aplicación.
 /// El rol SIEMPRE se consulta al backend; no se confía en una variable local.
+
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.unknown,
+  };
+}
+
 class _InicioConSesion extends StatefulWidget {
   const _InicioConSesion();
   @override State<_InicioConSesion> createState()=>_InicioConSesionState();
@@ -157,6 +176,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   // Controla si el FAB principal está expandido mostrando los mini-FABs
   // de "volver", "enlace a pantallas" y "salir".
   bool _fabExpanded = false;
+  bool get _androidNativo => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final _buscarHome = TextEditingController();
   final _catalogoApi=ClienteService();
   List<Map<String,dynamic>> _productosHome=[];
@@ -164,13 +184,16 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   List<Map<String,dynamic>> _masVendidosHome=[];
   int? _categoriaHome;
   bool _cuadriculaHome=true;
+  final ScrollController _masVendidosScroll = ScrollController();
   @override void didChangeDependencies(){super.didChangeDependencies();}
+  int _consultaHome = 0;
   Future<void> _cargarHome() async {
+    final consulta = ++_consultaHome;
     try{
       final p=await _catalogoApi.catalogoPublico(categoria:_categoriaHome,buscar:_buscarHome.text);
       final c=await _catalogoApi.categoriasPublicas();
       final d=await _catalogoApi.destacados();
-      if(mounted)setState((){_productosHome=p;_categoriasHome=c;_masVendidosHome=d;});
+      if(mounted && consulta == _consultaHome)setState((){_productosHome=p;_categoriasHome=c;_masVendidosHome=d;});
     }catch(_){ /* El menú sigue disponible aunque la búsqueda esté desconectada. */ }
   }
 
@@ -199,7 +222,37 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   void dispose() {
     ShakeService.stopListening();
     _buscarHome.dispose();
+    _masVendidosScroll.dispose();
     super.dispose();
+  }
+
+  bool _configurandoUbicacion = false;
+
+  Future<void> _configurarUbicacionVentas() async {
+    if (!_androidNativo || !_esAdmin || _configurandoUbicacion) return;
+    setState(() => _configurandoUbicacion = true);
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Obteniendo ubicación GPS...')));
+      final evidencia = await LocationService.capturarUbicacion();
+      if (!mounted) return;
+      final lat = (evidencia['latitude'] as num).toStringAsFixed(6);
+      final lon = (evidencia['longitude'] as num).toStringAsFixed(6);
+      final precision = (evidencia['accuracy'] as num).toStringAsFixed(1);
+      final confirmar = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Ubicación de ventas'),
+        content: Text('Latitud: $lat\nLongitud: $lon\nPrecisión: $precision m\n\nEsta ubicación sustituirá la anterior para todos los vendedores. Se permitirán cobros en un radio de 100 metros.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar ubicación'))],
+      ));
+      if (!mounted || confirmar != true) return;
+      await LocationService.guardarUbicacion(evidencia);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ubicación de ventas actualizada correctamente.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(LocationService.mensajeError(e))));
+    } finally {
+      if (mounted) setState(() => _configurandoUbicacion = false);
+    }
   }
 
   Future<void> _cerrarSesion() async {
@@ -228,7 +281,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           constraints: const BoxConstraints(maxWidth: 1300),
           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(children: [
-              if (MediaQuery.sizeOf(context).width > 540) ...[
+              if (!_androidNativo && MediaQuery.sizeOf(context).width > 540) ...[
                 const CircleAvatar(radius: 19, backgroundColor: MyApp.buttonColor,
                   child: Icon(Icons.storefront_rounded, color: Colors.white, size: 23)),
                 const SizedBox(width: 10),
@@ -241,11 +294,14 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 tooltip: 'Mi perfil', icon: const Icon(Icons.account_circle_outlined),
                 onSelected: (v) {
                   if (v == 'venta' && _puedeVender) _abrirCaja();
+                  if (v == 'ubicacion') _configurarUbicacionVentas();
                   if (v == 'salir') _cerrarSesion();
                 },
                 itemBuilder: (_) => [
                   if (_puedeVender) const PopupMenuItem(value: 'venta',
                     child: ListTile(leading: Icon(Icons.point_of_sale_outlined), title: Text('Ir a venta'))),
+                  if (_androidNativo && _esAdmin) PopupMenuItem(value: 'ubicacion', enabled: !_configurandoUbicacion,
+                    child: const ListTile(leading: Icon(Icons.my_location), title: Text('Agregar ubicación actual para ventas'))),
                   const PopupMenuItem(value: 'salir',
                     child: ListTile(leading: Icon(Icons.logout_rounded), title: Text('Cerrar sesión'))),
                 ],
@@ -260,6 +316,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             28,
           ),
           children: [
+            if (_androidNativo) _buildHeader(),
             if(_buscarHome.text.trim().isNotEmpty)...[const SizedBox(height:12),_resultadosRapidos()],
             const SizedBox(
               height: 26,
@@ -523,8 +580,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
 
   void _productoAVenta(Map<String,dynamic> p, {int cantidad = 1}) {
     if (!_puedeVender) return;
-    final id = '${p['id'] ?? p['_id'] ?? ''}';
-    if (id.isEmpty) return;
+    final id = productoId(p);
+    if (id == null) return;
     final libres = double.tryParse('${p['stock'] ?? 0}') ?? 0;
     final enCuenta = CajaPendiente.snapshot()[id] ?? 0;
     if (libres < enCuenta + cantidad) {
@@ -664,7 +721,32 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       }),
       if(_masVendidosHome.isNotEmpty)...[
         const SizedBox(height:22),const Text('Más vendidos',style:TextStyle(color:MyApp.headingColor,fontWeight:FontWeight.bold,fontSize:20)),
-        const SizedBox(height:8),SizedBox(height:349,child:ListView(scrollDirection:Axis.horizontal,children:_masVendidosHome.map((p)=>_tarjetaHome(p,245)).toList())),
+        const SizedBox(height:6),const Text('Usa la rueda del mouse, arrastra o la barra inferior para recorrer.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+        const SizedBox(height:8),Scrollbar(
+          controller: _masVendidosScroll,
+          thumbVisibility: true,
+          interactive: true,
+          child: Listener(
+            onPointerSignal: (signal) {
+              if (signal is PointerScrollEvent && _masVendidosScroll.hasClients) {
+                final siguiente = (_masVendidosScroll.offset + signal.scrollDelta.dy)
+                    .clamp(0.0, _masVendidosScroll.position.maxScrollExtent).toDouble();
+                _masVendidosScroll.jumpTo(siguiente);
+              }
+            },
+            child: SizedBox(
+              height: 360,
+              child: ListView(
+                controller: _masVendidosScroll,
+                scrollDirection: Axis.horizontal,
+                children: _masVendidosHome.map((p)=>Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: _tarjetaHome(p,245),
+                )).toList(),
+              ),
+            ),
+          ),
+        ),
       ],
     ]);
   }
@@ -675,7 +757,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
         BuildContext context,
         BoxConstraints constraints,
       ) {
-        final int columns = constraints.maxWidth > 1050
+        final int columns = _androidNativo ? 2 : constraints.maxWidth > 1050
             ? 4
             : constraints.maxWidth > 650
                 ? 3
@@ -690,8 +772,9 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           crossAxisSpacing: 14,
           mainAxisSpacing: 14,
           // Altura suficiente para textos incluso al reducir el navegador.
-          mainAxisExtent: constraints.maxWidth > 1050 ? 205 :
-              constraints.maxWidth > 650 ? 215 : 225,
+          childAspectRatio: 1,
+          mainAxisExtent: _androidNativo ? null : (constraints.maxWidth > 1050 ? 205 :
+              constraints.maxWidth > 650 ? 215 : 225),
           children: [
             if (_puedeVender) _moduleCard(
               title: 'Iniciar venta',
@@ -741,7 +824,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               onTap: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const AgenteInternoScreen())),
             ),
-            if (_puedeConsultar) _moduleCard(
+            if (_esAdmin || _rol == 'consultor') _moduleCard(
               title: 'Reportes',
               description: 'Ventas, ingresos y exportar a Excel',
               icon: Icons.bar_chart_rounded,
@@ -857,6 +940,34 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     required VoidCallback onTap,
     Color iconColor = MyApp.buttonColor,
   }) {
+    if (_androidNativo) {
+      return Material(
+        color: MyApp.containerColor,
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          onTap: onTap, borderRadius: BorderRadius.circular(24),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Center(child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(width: 138, child: Column(
+                mainAxisSize: MainAxisSize.min, children: [
+                  Container(width: 50, height: 50,
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(13)),
+                    child: Icon(icon, color: iconColor, size: 30)),
+                  const SizedBox(height: 8),
+                  Text(title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: MyApp.headingColor, fontSize: 15, fontWeight: FontWeight.w900, height: 1.1)),
+                  const SizedBox(height: 4),
+                  Text(description, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Color(0xFF718197), fontSize: 11, height: 1.2)),
+                ],
+              )),
+            )),
+          ),
+        ),
+      );
+    }
     return Material(
       color: MyApp.containerColor,
       borderRadius: BorderRadius.circular(24),

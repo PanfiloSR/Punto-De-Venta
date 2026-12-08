@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../services/cliente_service.dart';
 import '../services/caja_pendiente.dart';
+import '../utils/producto_identidad.dart';
 import 'ventas_screen.dart';
 
 /// Búsqueda por significado con Groq (LLM). Embeddings vectoriales pendientes.
@@ -48,7 +49,9 @@ class _BusquedaInteligenteScreenState extends State<BusquedaInteligenteScreen> {
         const SizedBox(height:12),...resultados.map((p)=>Card(color:const Color(0xFFE9F1FA),child:ListTile(
           leading:imagen(p),title:Text('${p['name']}'),subtitle:Text('Precio: \$${p['sale_price']} · Disponibles: ${p['stock']}'),
           trailing:IconButton(tooltip:'Añadir a la cuenta de venta',icon:const Icon(Icons.add_shopping_cart),onPressed:(){
-            CajaPendiente.agregar('${p['id']}');
+            final id = productoId(p);
+            if (id == null) return;
+            CajaPendiente.agregar(id);
             mostrarAvisoTemporal(context, SnackBar(
       duration: const Duration(seconds: 3),content:Text('${p['name']} añadido a la cuenta.'),
               action:SnackBarAction(label:'VER CUENTA',onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const VentasScreen())))));

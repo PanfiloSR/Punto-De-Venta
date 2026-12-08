@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'local_db.dart';
+import '../utils/parsers.dart';
+import '../utils/producto_identidad.dart';
 
 class ApiService {
   final LocalDb _localDb = LocalDb();
@@ -139,34 +141,48 @@ class ApiService {
       );
     } catch (_) {}
   }
-  
-  Future<List<dynamic>> obtenerProductos() async {
+
+  Future<List<dynamic>> obtenerProductos({bool soloEnLinea = false}) async {
+    ultimoError = null;
     try {
       final headers = await _getHeaders();
+      if (!headers.containsKey('Authorization')) {
+        ultimoError = 'Inicia sesión para consultar el inventario.';
+        return [];
+      }
       final response = await _dio.get(
         '$_baseUrl/api/products',
         options: Options(headers: headers),
       );
-
       if (response.statusCode == 200) {
-        final productos = List<Map<String, dynamic>>.from(response.data);
+        final productos = (response.data as List)
+            .whereType<Map>()
+            .map(normalizarProducto)
+            .whereType<Map<String, dynamic>>()
+            .toList();
         if (!kIsWeb) {
-          await _localDb.upsertProducts(productos);
+          // Una falla de SQLite no debe descartar datos válidos de Node.
+          try {
+            await _localDb.upsertProducts(productos);
+          } catch (e) {
+            _logDioError('cacheProductos', e);
+          }
         }
-        debugPrint("✅ Productos cargados exitosamente desde MongoDB Atlas");
         return productos;
       }
     } catch (e) {
       _logDioError('obtenerProductos', e);
+      ultimoError = _mensajeAmigable(e);
+      // Nunca mostrar una caché como si fuera una respuesta autorizada.
+      if (e is! DioException || e.response != null) return [];
     }
-
-    if (kIsWeb) {
-      // SQLite no está disponible en Chrome; no ocultar fallos de red con un fallback.
-      debugPrint("⚠️ No se pudieron cargar productos desde la API en Chrome.");
+    if (kIsWeb || soloEnLinea || FirebaseAuth.instance.currentUser == null) return [];
+    try {
+      return await _localDb.getLocalProducts();
+    } catch (e) {
+      _logDioError('leerCacheProductos', e);
       return [];
     }
-    debugPrint("📦 Cargando productos desde LocalDb (modo offline)...");
-    return await _localDb.getLocalProducts();
   }
 
     /// Consulta Open Food Facts a través de NUESTRO backend (no directo).
@@ -286,14 +302,8 @@ class ApiService {
       if (prod is! Map) continue;
 
       // 1. Filtro de Bajo Stock
-      final num stock = num.tryParse(
-            (prod['stock']?['\$numberDecimal'] ?? prod['stock'] ?? '0').toString(),
-          ) ??
-          0;
-      final num minStock = num.tryParse(
-            (prod['min_stock']?['\$numberDecimal'] ?? prod['min_stock'] ?? '5').toString(),
-          ) ??
-          5;
+      final num stock = parseNumeroSeguro(prod['stock']);
+      final num minStock = parseNumeroSeguro(prod['min_stock'], valorPorDefecto: 5.0);
 
       if (stock <= minStock) {
         bajoStock.add(prod);
@@ -402,13 +412,15 @@ class ApiService {
       if (response.statusCode == 200) {
         final proveedores = List<dynamic>.from(response.data);
         if (!kIsWeb) {
-          await _localDb.upsertProviders(proveedores);
+          try { await _localDb.upsertProviders(proveedores); }
+          catch (e) { _logDioError('cacheProveedores', e); }
         }
         debugPrint("✅ Proveedores cargados exitosamente desde MongoDB Atlas");
         return proveedores;
       }
     } catch (e) {
       _logDioError('obtenerProveedores', e);
+      if (e is! DioException || e.response != null) return [];
     }
 
     if (kIsWeb) {
@@ -416,7 +428,9 @@ class ApiService {
       return [];
     }
     debugPrint("📦 Cargando proveedores desde LocalDb (modo offline)...");
-    return await _localDb.getLocalProviders();
+    if (FirebaseAuth.instance.currentUser == null) return [];
+    try { return await _localDb.getLocalProviders(); }
+    catch (e) { _logDioError('leerCacheProveedores', e); return []; }
   }
 
   Future<bool> crearProveedor(Map<String, dynamic> datosProveedor) async {

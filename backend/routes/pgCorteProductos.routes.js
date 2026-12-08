@@ -2,6 +2,8 @@
 const express=require('express');const router=express.Router();
 const permitirRoles=require('../middleware/permitirRoles');
 const A=require('../services/pgAdaptador');
+const B3=require('../services/b3CamposProducto');
+const {resolverProveedor}=require('../services/b3ProveedorPg');
 const read=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado','Consultor');
 const admin=permitirRoles('Administrador','Superadministrador');
 const personal=permitirRoles('Administrador','Superadministrador','Vendedor','Empleado');
@@ -12,9 +14,11 @@ router.get('/',...read,async(req,res)=>{try{res.json((await A.productos((...args
 router.get('/:id',...read,async(req,res)=>{try{const row=await A.productoPorId(A.pool,req.params.id);res.json(A.producto(row));}catch(e){A.error(res,e);}});
 router.post('/',...admin,(req,res)=>A.transaccion(res,async(db)=>{
  const b=req.body||{};bodyValido(b);const m=await marca(db,b.brand);
+ const fecha=B3.fechaCaducidad(b.expiration_date),merma=B3.susceptibleMerma(b.is_waste_susceptible);
+ const proveedor=await resolverProveedor(db,b.provider_id);
  const codigo=String(b.bar_code||`PDV-${require('crypto').randomUUID()}`).slice(0,32);
- const r=await db.query(`INSERT INTO productos(codigo_barras,nombre,descripcion,categoria_id,marca_id,unidad_codigo,precio_compra,precio_venta,existencias,stock_minimo,imagen_url,activo)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE) RETURNING id`,[codigo,String(b.name).slice(0,180),String(b.description||''),Number(b.category_id||1),m,b.unit||'pza',b.purchase_price||0,b.sale_price||0,b.stock||0,b.min_stock||0,b.image||'']);
+ const r=await db.query(`INSERT INTO productos(codigo_barras,nombre,descripcion,categoria_id,marca_id,unidad_codigo,precio_compra,precio_venta,existencias,stock_minimo,imagen_url,activo,fecha_caducidad,susceptible_merma,proveedor_catalogo_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE,$12,$13,$14) RETURNING id`,[codigo,String(b.name).slice(0,180),String(b.description||''),Number(b.category_id||1),m,b.unit||'pza',b.purchase_price||0,b.sale_price||0,b.stock||0,b.min_stock||0,b.image||'',fecha,merma,proveedor]);
  const row=await A.productoPorId(db,r.rows[0].id);return {mensaje:'Producto creado',producto:A.producto(row)};
 },201));
 router.put('/:id',...admin,(req,res)=>A.transaccion(res,async(db)=>{
@@ -25,8 +29,10 @@ router.put('/:id',...admin,(req,res)=>A.transaccion(res,async(db)=>{
  const name=String(b.name??prev.nombre).trim();if(!name)A.fail(400,'Nombre obligatorio.');if(!imgValid(b.image))A.fail(400,'Imagen inválida.');
  for(const v of [b.sale_price,b.purchase_price,b.min_stock])if(v!==undefined&&(!Number.isFinite(Number(v))||Number(v)<0))A.fail(400,'Precio o stock mínimo inválido.');
  const mid=b.brand!==undefined?await marca(db,b.brand):prev.marca_id;
- const r=await db.query(`UPDATE productos SET nombre=$2,descripcion=$3,categoria_id=$4,marca_id=$5,unidad_codigo=$6,precio_compra=$7,precio_venta=$8,existencias=$9,stock_minimo=$10,imagen_url=$11,codigo_barras=$12,actualizado_en=NOW() WHERE id=$1 RETURNING id`,
- [id,name,b.description??prev.descripcion,Number(b.category_id??prev.categoria_id),mid,b.unit??prev.unidad_codigo,b.purchase_price??prev.precio_compra,b.sale_price??prev.precio_venta,n,b.min_stock??prev.stock_minimo,b.image??prev.imagen_url,b.bar_code??prev.codigo_barras]);
+ const fecha=B3.fechaCaducidad(b.expiration_date,prev.fecha_caducidad),merma=B3.susceptibleMerma(b.is_waste_susceptible,prev.susceptible_merma);
+ const proveedor=await resolverProveedor(db,b.provider_id,prev.proveedor_catalogo_id);
+ const r=await db.query(`UPDATE productos SET nombre=$2,descripcion=$3,categoria_id=$4,marca_id=$5,unidad_codigo=$6,precio_compra=$7,precio_venta=$8,existencias=$9,stock_minimo=$10,imagen_url=$11,codigo_barras=$12,fecha_caducidad=$13,susceptible_merma=$14,proveedor_catalogo_id=$15,actualizado_en=NOW() WHERE id=$1 RETURNING id`,
+ [id,name,b.description??prev.descripcion,Number(b.category_id??prev.categoria_id),mid,b.unit??prev.unidad_codigo,b.purchase_price??prev.precio_compra,b.sale_price??prev.precio_venta,n,b.min_stock??prev.stock_minimo,b.image??prev.imagen_url,b.bar_code??prev.codigo_barras,fecha,merma,proveedor]);
  if(Number(prev.existencias)!==n)await db.query(`INSERT INTO movimientos_inventario_pg(producto_id,tipo,delta_stock,referencia)VALUES($1,'AJUSTE',$2,$3)`,[id,n-Number(prev.existencias),`AJUSTE:${Date.now()}`]);
  return {mensaje:'Producto actualizado',producto:A.producto(await A.productoPorId(db,r.rows[0].id))};
 }));

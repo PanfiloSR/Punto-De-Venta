@@ -304,6 +304,7 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
+          scrollable: true,
           backgroundColor: backgroundColor,
           surfaceTintColor: backgroundColor,
           shape: RoundedRectangleBorder(
@@ -313,17 +314,16 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
             children: [
               Icon(Icons.receipt_long_rounded, color: buttonColor),
               SizedBox(width: 10),
-              Text(
+              Flexible(child: Text(
                 'Ticket de venta',
                 style: TextStyle(
                   color: headingColor,
                   fontWeight: FontWeight.w900,
                 ),
-              ),
+              )),
             ],
           ),
-          content: SingleChildScrollView(
-            child: Column(
+          content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
@@ -364,7 +364,6 @@ class _HistorialVentasScreenState extends State<HistorialVentasScreen> {
                   ),
                 ),
               ],
-            ),
           ),
           actions: [
             IconButton(
